@@ -13,8 +13,10 @@ use PHPUnit\Framework\TestCase;
  * stored age. A website in Auto Mode may leave min_age out. These checks keep
  * the old rounding text out of what developers read: the README, the
  * library source, the examples and the skill file. CHANGELOG.md is history
- * and is not read. Whitespace is collapsed first, so a phrase wrapped over
- * two lines is still found. (projects plans/sdk-min-age-texts.md)
+ * and is not read. A leading comment marker (" * ", "//", "#") is removed
+ * from each line and whitespace is then collapsed, so a phrase wrapped over
+ * two lines, comment lines included, is still found.
+ * (projects plans/sdk-min-age-texts.md)
  */
 final class MinAgeWordingTest extends TestCase
 {
@@ -41,7 +43,9 @@ final class MinAgeWordingTest extends TestCase
 
     private static function flat(string $text): string
     {
-        return (string) preg_replace('/\s+/', ' ', $text);
+        $unmarked = (string) preg_replace('/^\s*(\*|#:?|\/\/)\s?/m', '', $text);
+
+        return (string) preg_replace('/\s+/', ' ', $unmarked);
     }
 
     private static function matchesStale(string $text): bool
@@ -102,6 +106,9 @@ final class MinAgeWordingTest extends TestCase
             'the API enforces band 21',
             'the gate is the session\'s band',
             'The verified age band',
+            // Wrapped across comment lines: the " * " or "//" must not split it.
+            "so 19 is enforced\n     * as 21",
+            "the API rounds\n    // it",
         ] as $phrase) {
             $this->assertTrue(self::matchesStale($phrase), $phrase);
         }
