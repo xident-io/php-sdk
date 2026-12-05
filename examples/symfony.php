@@ -19,7 +19,7 @@ class VerificationController extends AbstractController
      * The minimum age this site requires. Decided here, on the server: never
      * take it from the request, or the browser could ask for a lower age.
      */
-    private const REQUIRED_MIN_AGE = 18; // 12 to 25, rounded up to 12, 15, 18, 21 or 25
+    private const REQUIRED_MIN_AGE = 18; // 12 to 25, checked exactly on a document (19 stays 19)
 
     private Client $xident;
 

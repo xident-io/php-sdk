@@ -58,7 +58,7 @@ final class ProvesAgeTest extends TestCase
         return [
             'a 12+ page' => [12, true],
             'an 18+ page' => [18, true],
-            'a 19+ page (the gate 21 covers it)' => [19, true],
+            'a 19+ page (21 is at least 19)' => [19, true],
             'a 21+ page' => [21, true],
             'a 25+ page: the 21 result is not enough' => [25, false],
         ];
@@ -71,6 +71,24 @@ final class ProvesAgeTest extends TestCase
 
         $this->assertSame(21, $result->checks->age->gate);
         $this->assertSame($proves, $result->provesAge($required));
+    }
+
+    /**
+     * Since 2026-11-16 the API stores min_age exactly and reports it as the
+     * gate: a session started at 19 has gate 19, also when the camera checked
+     * it with the 21 model. It proves 19 and never 21.
+     */
+    public function testAGate19ResultProves19AndNot21(): void
+    {
+        $data = self::fixture(self::AGE_FIXTURE);
+        $data['checks']['age']['gate'] = 19;
+        $result = SessionResult::fromArray($data);
+
+        $this->assertTrue($result->provesAge(18));
+        $this->assertTrue($result->provesAge(19));
+        $this->assertFalse($result->provesAge(20));
+        $this->assertFalse($result->provesAge(21));
+        $this->assertSame(19, $result->ageBracket());
     }
 
     #[DataProvider('requiredAgeProvider')]

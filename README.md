@@ -40,7 +40,7 @@ const REQUIRED_MIN_AGE = 18; // your site's rule, decided on the server (12 to 2
 $session = $xident->verification()->init([
     'callback_url' => 'https://yoursite.com/verify-callback',
     'user_id'      => $currentUserId,    // required: your own id for this person
-    'min_age'      => REQUIRED_MIN_AGE,  // 12 to 25, rounded up to 12, 15, 18, 21 or 25
+    'min_age'      => REQUIRED_MIN_AGE,  // 12 to 25, checked exactly on a document (19 stays 19)
 ]);
 // Redirect user to $session->verifyUrl
 
@@ -65,6 +65,16 @@ Two checks on top of "verified", both on your server:
   Xident ID passes with the gate but without a new age check in that session. An 18+ result does
   not open a 21+ page, and an `id_verification` result (no gate) proves no age.
   Pass the age your server requires, never one from the request.
+
+`checks.age.gate` is the session's `min_age` as stored, whatever completed the
+session. A session started at 19 reports 19, also when the camera checked it
+with the 21 model, so a backend that requires 21 refuses it. In Auto Mode the
+gate differs per country (the highest of the local rule for the visitor's
+country, the content category's default where there is none, the website's
+saved minimum age and the init `min_age`). There, pass the lowest age your
+backend itself accepts to `provesAge`, or compare `checks.age.gate` with your
+own rule for the visitor's country. A higher value only refuses visitors the
+session passed; it never lets one through. Never pass 0.
 
 ## How It Works
 
@@ -98,7 +108,7 @@ $xident = new \Xident\SDK\Client(
 |-----------|------|----------|-------------|
 | `callback_url` | string | Yes | HTTPS URL for callback (localhost OK for dev) |
 | `user_id` | string | Yes | Your own identifier for the person being verified. It comes back on the callback and in the result. |
-| `min_age` | int | Yes* | Required for `age_verification`: a whole number from 12 to 25. Xident rounds it up to the next of 12, 15, 18, 21 or 25 and enforces that band, so 19 is enforced as 21. An `id_verification` takes no `min_age` (leave it out, or send 0). |
+| `min_age` | int | Yes, unless Auto Mode | For `age_verification`: a whole number from 12 to 25, unless the website uses Auto Mode (a content category). Xident stores it exactly: an ID document is checked at that age, and the camera check starts from the next of 12, 15, 18, 21 or 25 at or above it; the strictness setting and country rules can make it use an older model age. So 19 is checked at 19 on a document and from 21 on the camera. In Auto Mode you may leave it out: the session then uses the highest of three ages: the local rule for the visitor's country (the content category's default where there is none), the website's own saved minimum age, and a `min_age` you send, so a `min_age` you send can only raise it. Without Auto Mode the API refuses a missing `min_age` with `INVALID_MIN_AGE`. An `id_verification` takes no `min_age` (leave it out, or send 0). Xident recommends Auto Mode without `min_age`. |
 | `theme` | string | No | `light`, `dark`, or `system`. Unknown values coerce to `system`. |
 | `locale` | string | No | `en`, `es`, `fr`, `de`, `pt`, `ar`, `zh`, `ja`, `hi`, `nl`. Unknown → `en`. |
 | `purpose` | string | No | `age_verification` (default) or `id_verification`. An ID verification requires liveness, a document and a face match. |
@@ -117,8 +127,10 @@ Before it sends anything, the SDK checks `callback_url`, `user_id`, `purpose`,
 `min_age` and the `id_verification` rules, in the API's order, and throws a
 `ValidationException` with the same code the API would answer with. A local
 refusal has HTTP status 400, the status the API answers the same request with,
-and no request ID, because no request was sent. The SDK sends `min_age` as given; the API rounds it.
-A whole-number float such as `18.0` is sent as the integer `18`; `18.5` is refused.
+and no request ID, because no request was sent. The SDK sends `min_age` as given, and the API
+stores it exactly. A whole-number float such as `18.0` is sent as the integer `18`; `18.5` is refused.
+An age verification with no `min_age` (absent, `null` or 0) is sent: only the API knows whether the
+website uses Auto Mode, and it refuses the request with `INVALID_MIN_AGE` when it does not.
 
 | Code | When |
 |------|------|
@@ -127,7 +139,7 @@ A whole-number float such as `18.0` is sent as the integer `18`; `18.5` is refus
 | `MISSING_USER_ID` (400) | `user_id` is missing or blank. |
 | `INVALID_USER_ID` (400, API only) | `user_id` starts like a Xident key or token. |
 | `INVALID_PURPOSE` (400) | `purpose` is not `age_verification` or `id_verification`. Checked before `min_age`. |
-| `INVALID_MIN_AGE` (400) | `min_age` is missing or outside 12 to 25 for `age_verification`, or is set (not 0) for `id_verification`. |
+| `INVALID_MIN_AGE` (400) | `min_age` is not a whole number from 12 to 25 for `age_verification`, or is set (not 0) for `id_verification`. A missing `min_age` on a website that does not use Auto Mode is refused by the API only. |
 | `INVALID_VERIFICATION_MODE` (400) | `verification_mode` is `facial` with purpose `id_verification`. The API also refuses a mode other than `auto`, `document` or `facial`. |
 | `INVALID_LIVENESS_DIFFICULTY` (400, API only) | `liveness_difficulty` is not `easy`, `medium` or `hard`. |
 | `SECRET_KEY_REQUIRED` (403, API only) | The client was built with a public key. |
@@ -152,7 +164,7 @@ session:
 | Check | Type | Fields |
 |-------|------|--------|
 | `checks->liveness` | `CheckResult` | `performed`, `passed` |
-| `checks->age` | `AgeGateCheck` | `performed`, `passed`, `gate` (the age threshold; 0 for an `id_verification`, which has none) |
+| `checks->age` | `AgeGateCheck` | `performed`, `passed`, `gate` (the session's `min_age` as stored, whatever completed the session: a session started at 19 reports 19, also when the camera checked it with the 21 model; in Auto Mode it differs per country; 0 for an `id_verification`, which has none) |
 | `checks->document` | `DocumentCheck` | `performed`, `passed`, `documentType`, `country` |
 | `checks->faceMatch` | `CheckResult` | `performed`, `passed` |
 | `checks->dataMatch` | `?DataMatchCheck` | `performed`, `passed`, `fields` — `null` unless you sent `expected` and a document was read. Each of `fields->firstName`, `lastName`, `dateOfBirth`, `documentNumber`, `nationality` is `match`, `mismatch`, `not_on_document` or `null`. Gate on `$checks->dataMatch?->passed === true`. |

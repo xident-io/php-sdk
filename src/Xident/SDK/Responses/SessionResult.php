@@ -116,8 +116,11 @@ final readonly class SessionResult
     }
 
     /**
-     * The verified age bracket (12, 15, 18, 21, 25), or null when no age was
-     * proven, and null when the session had no age threshold.
+     * The minimum age this result proves: `checks.age.gate` of a passed
+     * session, or null when no age was proven, and null when the session had
+     * no age threshold. It is the session's `min_age` as stored, for example
+     * 19, so it is not always one of 12, 15, 18, 21 or 25. The name is
+     * historical.
      *
      * The gate when the age check passed, or when the session passed with a
      * gate: a returning user who reused their Xident ID (`verification_type`
@@ -128,7 +131,7 @@ final readonly class SessionResult
      * An `id_verification` session has no age threshold: its result carries
      * no `checks.age.gate`, which parses as `gate` 0. Its age check can still
      * pass (the document proved a date of birth), so `passed` alone would
-     * make this return 0 as if 0 were a band. No band is below 12.
+     * make this return 0 as if 0 were an age. No minimum age is below 12.
      */
     public function ageBracket(): ?int
     {
@@ -143,8 +146,17 @@ final readonly class SessionResult
     /**
      * Whether this result proves the person is at least $minAge: the
      * session passed (`status` success and `verified` true), it has an age
-     * gate (`checks.age.gate`, the band it was checked against), and that
-     * gate is $minAge or higher.
+     * gate (`checks.age.gate`), and that gate is $minAge or higher.
+     *
+     * `checks.age.gate` is the session's `min_age` as stored (12 to 25),
+     * whatever completed the session. A session started at 19 reports 19,
+     * also when the camera checked it with the 21 model, so a backend that
+     * requires 21 refuses it. In Auto Mode the gate differs per country (the
+     * highest of the local rule for the visitor's country, the content
+     * category's default where there is none, the website's saved minimum
+     * age and the init `min_age`). A session started with your own
+     * `min_age` passes `provesAge($minAge)` because the gate is the
+     * `min_age` you sent.
      *
      * It does not read `checks->age->passed`: a returning user who reused
      * their Xident ID (`verification_type` `xident_id`) passes with the gate
@@ -156,6 +168,11 @@ final readonly class SessionResult
      * the callback URL. A result whose gate is lower (an 18+ result shown to
      * a 21+ page) is refused. An `id_verification` result has no gate, so it
      * never proves an age, even when the document showed a date of birth.
+     *
+     * In Auto Mode, pass the lowest age your backend itself accepts, or
+     * compare `checks.age.gate` with your own rule for the visitor's
+     * country. A higher value only refuses visitors the session passed; it
+     * never lets one through. Never pass 0.
      *
      * False for a test-key result (`$test`): it settled without any real
      * check. Pass `$allowTest: true` only in code that runs with a test key

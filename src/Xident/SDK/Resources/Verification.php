@@ -35,8 +35,7 @@ final class Verification
         'user_id is required: pass your own identifier for the person being verified';
 
     private const INVALID_MIN_AGE_MESSAGE =
-        'min_age must be between 12 and 25; it is rounded up to the next of 12, 15, 18, 21 or 25 '
-        . '(19 is enforced as 21). An id_verification takes no min_age.';
+        'min_age must be a whole number from 12 to 25. An id_verification takes no min_age.';
 
     private const FACIAL_WITH_ID_MESSAGE =
         'verification_mode facial cannot be combined with purpose id_verification, '
@@ -61,10 +60,20 @@ final class Verification
      *   redirects the browser back to when done.
      * - `user_id`: required. Your own identifier for the person being
      *   verified. It comes back on the callback and in the result.
-     * - `min_age`: required for `age_verification`: a whole number from 12 to
-     *   25. Xident rounds it up to the next of 12, 15, 18, 21 or 25 and
-     *   enforces that band, so 19 is enforced as 21. An `id_verification`
-     *   takes no `min_age` (leave it out, or send 0).
+     * - `min_age`: for `age_verification`: a whole number from 12 to 25,
+     *   unless the website uses Auto Mode (a content category). Xident stores
+     *   it exactly: an ID document is checked at that age, and the camera
+     *   check starts from the next of 12, 15, 18, 21 or 25 at or above it;
+     *   the strictness setting and country rules can make it use an older
+     *   model age. So 19 is checked at 19 on a document and from 21 on the
+     *   camera. In Auto Mode you may leave it out: the session then uses the
+     *   highest of three ages: the local rule for the visitor's country (the
+     *   content category's default where there is none), the website's own
+     *   saved minimum age, and a `min_age` you send, so a `min_age` you send
+     *   can only raise it. Without Auto Mode the API refuses a missing
+     *   `min_age` with `INVALID_MIN_AGE`. An `id_verification` takes no
+     *   `min_age` (leave it out, or send 0). Xident recommends Auto Mode
+     *   without `min_age`.
      *
      * Optional params:
      * - `success_url` / `failed_url`: redirect targets for each outcome.
@@ -96,9 +105,12 @@ final class Verification
      * and throws the same error codes the API answers with:
      * `INVALID_REQUEST` (`callback_url`, `user_id` or `purpose` is not a
      * string), `MISSING_CALLBACK_URL`, `MISSING_USER_ID`, `INVALID_PURPOSE`,
-     * `INVALID_MIN_AGE`, `INVALID_VERIFICATION_MODE`. It sends `min_age` as given; the API is the
-     * one place that rounds it to the band. A whole-number float such as
-     * `18.0` is accepted and sent as the integer `18`; `18.5` is refused.
+     * `INVALID_MIN_AGE`, `INVALID_VERIFICATION_MODE`. It sends `min_age` as given, and the API
+     * stores it exactly. A whole-number float such as `18.0` is accepted and
+     * sent as the integer `18`; `18.5` is refused. An age verification with no
+     * `min_age` (absent, `null` or 0) is not refused here: only the API knows
+     * whether the website uses Auto Mode, and it answers 400 `INVALID_MIN_AGE`
+     * when it does not.
      *
      * @param array{
      *   callback_url: string,
@@ -184,8 +196,14 @@ final class Verification
             return $params;
         }
 
-        // Every other purpose left here is an age verification. A string such as "18" is refused: the API reads
-        // min_age as a JSON number and would not accept it either.
+        // Every other purpose left here is an age verification. A missing min_age (absent, null or a whole-number
+        // 0, which the API reads the same way) is left to the API: a website in Auto Mode may leave it out, and
+        // only the API knows whether the website is in Auto Mode. A website that is not gets 400 INVALID_MIN_AGE
+        // from the API itself. A min_age that is sent must be a whole number from 12 to 25. A string such as "18"
+        // or "0" is refused: the API reads min_age as a JSON number and would not accept it either.
+        if ($rawMinAge === null || $minAge === 0) {
+            return $params;
+        }
         if ($minAge === null || $minAge < self::MIN_AGE_FLOOR || $minAge > self::MIN_AGE_CEILING) {
             throw self::refusal(self::INVALID_MIN_AGE_MESSAGE, 'INVALID_MIN_AGE');
         }

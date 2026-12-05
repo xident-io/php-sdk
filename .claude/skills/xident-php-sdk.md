@@ -23,7 +23,7 @@ $xident = new Client(apiKey: $_ENV['XIDENT_SECRET_KEY']);
 $session = $xident->verification()->init([
     'callback_url' => 'https://yoursite.com/verify-callback',
     'user_id'      => $userId,   // required: your own id for this person
-    'min_age'      => 18,        // required for age_verification: 12 to 25, rounded up to 12, 15, 18, 21 or 25
+    'min_age'      => 18,        // for age_verification: 12 to 25, stored exactly (19 stays 19); may be left out only in Auto Mode
     'success_url'  => 'https://yoursite.com/welcome',
     'failed_url'   => 'https://yoursite.com/sorry',
 ]);

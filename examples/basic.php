@@ -51,7 +51,7 @@ $xident = new Client(apiKey: $secretKey);
 
 // The minimum age this site requires. Decided here, on the server: never take
 // it from the request, or the browser could ask for a lower age.
-const REQUIRED_MIN_AGE = 18; // 12 to 25, rounded up to 12, 15, 18, 21 or 25
+const REQUIRED_MIN_AGE = 18; // 12 to 25, checked exactly on a document (19 stays 19)
 
 // This example runs with a TEST key. A test key settles every session at
 // once, with no real check, and the result says `test: true`; provesAge()
@@ -94,7 +94,7 @@ if ($callbackToken) {
             // null on a Path A (on-device) or Path D (token reuse) pass.
             $country = $result->checks->document->country ?? 'n/a';
             echo "<h2 style='color:green'>Verified!</h2>";
-            echo "<p>Age bracket: {$bracket}+, Method: {$method}, Country: {$country}</p>";
+            echo "<p>Minimum age proven: {$bracket}+, Method: {$method}, Country: {$country}</p>";
         } elseif ($result->isVerified()) {
             echo "<h2 style='color:red'>Verified, but not for the age this site requires</h2>";
         } elseif ($result->isFailed()) {
