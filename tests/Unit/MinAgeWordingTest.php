@@ -36,6 +36,27 @@ final class MinAgeWordingTest extends TestCase
         '/\brounds? it\b/i',
     ];
 
+    /** Known old phrasings; every STALE pattern must catch at least one. */
+    private const KNOWN_STALE_PHRASES = [
+        'Xident rounds it up to the next of 12, 15, 18, 21 or 25',
+        'it is rounded up to the next of 12, 15, 18, 21 or 25',
+        "and enforces that\n  band, so 19 is enforced as 21",
+        '12 to 25, rounded up to 12, 15, 18, 21 or 25',
+        'The SDK sends min_age as given; the API rounds it.',
+        'one place that rounds it to the band',
+        'gate (`checks.age.gate`, the band it was checked against)',
+        '19, sent as 19 (the API rounds it to 21)',
+        'the API enforces band 21',
+        'the gate is the session\'s band',
+        'The verified age band',
+        // Wrapped across comment lines: the " * " or "//" must not split it.
+        "so 19 is enforced\n     * as 21",
+        "the API rounds\n    // it",
+        'the API turns 19 into 21',
+        '19 is checked as 21',
+        'the age gate (the band 12, 15, 18, 21 or 25)',
+    ];
+
     private static function root(): string
     {
         return dirname(__DIR__, 2);
@@ -94,23 +115,24 @@ final class MinAgeWordingTest extends TestCase
     public function testThePatternsCatchTheOldPhrasings(): void
     {
         // Fails if a pattern is loosened so far that it misses a known stale phrase.
-        foreach ([
-            'Xident rounds it up to the next of 12, 15, 18, 21 or 25',
-            'it is rounded up to the next of 12, 15, 18, 21 or 25',
-            "and enforces that\n  band, so 19 is enforced as 21",
-            '12 to 25, rounded up to 12, 15, 18, 21 or 25',
-            'The SDK sends min_age as given; the API rounds it.',
-            'one place that rounds it to the band',
-            'gate (`checks.age.gate`, the band it was checked against)',
-            '19, sent as 19 (the API rounds it to 21)',
-            'the API enforces band 21',
-            'the gate is the session\'s band',
-            'The verified age band',
-            // Wrapped across comment lines: the " * " or "//" must not split it.
-            "so 19 is enforced\n     * as 21",
-            "the API rounds\n    // it",
-        ] as $phrase) {
+        foreach (self::KNOWN_STALE_PHRASES as $phrase) {
             $this->assertTrue(self::matchesStale($phrase), $phrase);
+        }
+    }
+
+    public function testEveryPatternCatchesAKnownPhraseOfItsOwn(): void
+    {
+        // Fails if a pattern is removed or broken while another pattern still
+        // catches the same phrases.
+        foreach (self::STALE as $pattern) {
+            $caught = false;
+            foreach (self::KNOWN_STALE_PHRASES as $phrase) {
+                if (preg_match($pattern, self::flat($phrase)) === 1) {
+                    $caught = true;
+                    break;
+                }
+            }
+            $this->assertTrue($caught, $pattern);
         }
     }
 
