@@ -12,8 +12,10 @@ use Xident\SDK\Client;
 use Xident\SDK\Exceptions\XidentException;
 
 /**
- * The minimum age this site requires: the `xident_min_age` option (12 to 25,
- * rounded up to 12, 15, 18, 21 or 25). It is read on the server for both the
+ * The minimum age this site requires: the `xident_min_age` option, a whole
+ * number from 12 to 25. A document is checked at that exact age (19 stays
+ * 19); the camera check starts from the next of 12, 15, 18, 21 or 25 at or
+ * above it. It is read on the server for both the
  * start and the callback; never take it from the request.
  */
 function xident_required_min_age(): int

@@ -293,10 +293,13 @@ final class VerificationTest extends TestCase
         $body = $this->sentBody(['callback_url' => 'https://example.com/cb', 'user_id' => 'usr_1', 'min_age' => 18, 'purpose' => '']);
         $this->assertSame('', $body['purpose']);
 
+        // An age verification: a bad min_age is refused, and a missing one is left to the API.
         $this->assertRefusedLocally(
-            ['callback_url' => 'https://example.com/cb', 'user_id' => 'usr_1', 'purpose' => ''],
+            ['callback_url' => 'https://example.com/cb', 'user_id' => 'usr_1', 'purpose' => '', 'min_age' => 30],
             'INVALID_MIN_AGE',
         );
+        $body = $this->sentBody(['callback_url' => 'https://example.com/cb', 'user_id' => 'usr_1', 'purpose' => '']);
+        $this->assertArrayNotHasKey('min_age', $body);
     }
 
     public function testInitSendsUserIdExactlyAsGiven(): void
@@ -310,13 +313,13 @@ final class VerificationTest extends TestCase
     public static function invalidAgeMinAgeProvider(): array
     {
         return [
-            'absent' => [null],
-            'zero' => [0],
             '11, below the range' => [11],
             '26, above the range' => [26],
             '99, the old maximum' => [99],
             'negative' => [-18],
             'a numeric string' => ['18'],
+            'the string "0"' => ['0'],
+            'false' => [false],
             'a fraction' => [18.5],
             'a whole-number float out of range' => [26.0],
             'not a number' => [NAN],
@@ -328,10 +331,7 @@ final class VerificationTest extends TestCase
     #[DataProvider('invalidAgeMinAgeProvider')]
     public function testInitRefusesAgeVerificationMinAgeOutsideTwelveToTwentyFive(mixed $minAge): void
     {
-        $params = ['callback_url' => 'https://example.com/cb', 'user_id' => 'usr_1'];
-        if ($minAge !== null) {
-            $params['min_age'] = $minAge;
-        }
+        $params = ['callback_url' => 'https://example.com/cb', 'user_id' => 'usr_1', 'min_age' => $minAge];
 
         $this->assertRefusedLocally($params, 'INVALID_MIN_AGE');
         // The explicit purpose takes the same path as the default.
@@ -344,7 +344,7 @@ final class VerificationTest extends TestCase
         return [
             '12, the floor' => [12],
             '18' => [18],
-            '19, sent as 19 (the API rounds it to 21)' => [19],
+            '19, sent as 19 (the API stores 19)' => [19],
             '25, the ceiling' => [25],
         ];
     }
@@ -377,6 +377,76 @@ final class VerificationTest extends TestCase
 
         $this->assertMatchesRegularExpression('/"min_age":0[,}]/', $body);
         $this->assertSame(0, json_decode($body, true)['min_age']);
+    }
+
+    /** The API's exact 400 texts for INVALID_MIN_AGE (api internal/domain/models/min_age.go). */
+    private const API_MIN_AGE_MESSAGE = 'min_age must be a whole number from 12 to 25. An id_verification takes no min_age.';
+
+    private const API_MIN_AGE_REQUIRED_MESSAGE =
+        'min_age is required for age_verification unless the website uses Auto Mode (a content category): '
+        . 'a whole number from 12 to 25';
+
+    /** @return array<string, array{0: array<string, mixed>, 1: string}> */
+    public static function missingAgeMinAgeProvider(): array
+    {
+        return [
+            'absent' => [[], '/^\{(?!.*"min_age")/'],
+            'null' => [['min_age' => null], '/"min_age":null[,}]/'],
+            'zero' => [['min_age' => 0], '/"min_age":0[,}]/'],
+            'whole-number float zero' => [['min_age' => 0.0], '/"min_age":0[,}]/'],
+        ];
+    }
+
+    /**
+     * An age verification with no min_age goes to the API: only the API knows
+     * whether the website uses Auto Mode (a content category), where min_age
+     * may be left out. The body carries min_age as given.
+     *
+     * @param array<string, mixed> $minAge
+     */
+    #[DataProvider('missingAgeMinAgeProvider')]
+    public function testInitSendsAgeVerificationWithoutMinAgeToTheApi(array $minAge, string $bodyPattern): void
+    {
+        $base = ['callback_url' => 'https://example.com/cb', 'user_id' => 'usr_1'];
+
+        $this->assertMatchesRegularExpression($bodyPattern, $this->sentBodyRaw($base + $minAge));
+        $this->assertMatchesRegularExpression(
+            $bodyPattern,
+            $this->sentBodyRaw($base + $minAge + ['purpose' => 'age_verification']),
+        );
+    }
+
+    /** Outside Auto Mode the API refuses a missing min_age; the caller gets that refusal unchanged. */
+    public function testInitPassesTheApisMissingMinAgeRefusalThrough(): void
+    {
+        $transport = new MockTransport();
+        $transport->queueError(400, 'INVALID_MIN_AGE', self::API_MIN_AGE_REQUIRED_MESSAGE);
+
+        try {
+            $this->client($transport)->verification()->init(['callback_url' => 'https://example.com/cb', 'user_id' => 'usr_1']);
+            $this->fail('expected a ValidationException');
+        } catch (ValidationException $e) {
+            $this->assertSame('INVALID_MIN_AGE', $e->getErrorCode());
+            $this->assertSame(400, $e->getHttpStatus());
+            $this->assertSame(self::API_MIN_AGE_REQUIRED_MESSAGE, $e->getMessage());
+        }
+        $this->assertSame(1, $transport->getRequestCount());
+    }
+
+    /** The local refusal reads exactly like the API's: the same text, no rounding rule. */
+    public function testInitRefusesAnOutOfRangeMinAgeWithTheApisMessage(): void
+    {
+        $transport = new MockTransport();
+
+        try {
+            $this->client($transport)->verification()->init(
+                ['callback_url' => 'https://example.com/cb', 'user_id' => 'usr_1', 'min_age' => 30],
+            );
+            $this->fail('expected a ValidationException');
+        } catch (ValidationException $e) {
+            $this->assertSame(self::API_MIN_AGE_MESSAGE, $e->getMessage());
+        }
+        $this->assertSame(0, $transport->getRequestCount());
     }
 
     /** An agent key is a server key: it builds the client and goes out as X-API-Key. */
