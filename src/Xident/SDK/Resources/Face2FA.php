@@ -18,8 +18,9 @@ use Xident\SDK\Responses\Face2FAStatus;
  * until it reaches a terminal state. The API returns pass/fail only — never
  * confidence scores or biometric data.
  *
- * User IDs are your own opaque identifiers (max 255 chars), scoped to your
- * tenant. Images are base64-encoded (max ~10 MB of base64, ≈7.5 MB decoded).
+ * User IDs are your own opaque identifiers (max 255 chars), scoped to the
+ * website (project) of your secret key. Images are base64-encoded (max
+ * ~10 MB of base64, ≈7.5 MB decoded).
  */
 final class Face2FA
 {
