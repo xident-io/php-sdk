@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Xident\SDK\Tests\Unit\Responses;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Xident\SDK\Responses\SessionResult;
 
@@ -36,6 +37,13 @@ final class GoldenRoundTripTest extends TestCase
 {
     private const GOLDEN_FIXTURE = __DIR__ . '/../../Fixtures/tenant_result_v1.golden.json';
 
+    /**
+     * The website golden holds website_public_key, which the base golden
+     * omits, so the round trip also reads it: a class that forgot that
+     * property would pass on the base golden alone.
+     */
+    private const WEBSITE_FIXTURE = __DIR__ . '/../../Fixtures/tenant_result_v1_website.golden.json';
+
     /** wire key => property on SessionResult */
     private const WIRE_TO_PROP = [
         'token' => 'token',
@@ -45,6 +53,7 @@ final class GoldenRoundTripTest extends TestCase
         'verification_type' => 'verificationType',
         'ip_country' => 'ipCountry',
         'external_user_id' => 'externalUserId',
+        'website_public_key' => 'websitePublicKey',
         'checks' => 'checks',
         'risk' => 'risk',
         'created_at' => 'createdAt',
@@ -65,9 +74,9 @@ final class GoldenRoundTripTest extends TestCase
     /**
      * @return array<string, mixed>
      */
-    private function golden(): array
+    private function golden(string $path = self::GOLDEN_FIXTURE): array
     {
-        $raw = file_get_contents(self::GOLDEN_FIXTURE);
+        $raw = file_get_contents($path);
         self::assertIsString($raw, 'golden fixture is unreadable');
         $decoded = json_decode($raw, true);
         self::assertIsArray($decoded, 'golden fixture is not valid JSON');
@@ -75,9 +84,19 @@ final class GoldenRoundTripTest extends TestCase
         return $decoded;
     }
 
-    public function testEveryTopLevelWireKeyHasAProperty(): void
+    /** @return array<string, array{string}> */
+    public static function roundTripFixtures(): array
     {
-        $golden = $this->golden();
+        return [
+            'base golden' => [self::GOLDEN_FIXTURE],
+            'website golden' => [self::WEBSITE_FIXTURE],
+        ];
+    }
+
+    #[DataProvider('roundTripFixtures')]
+    public function testEveryTopLevelWireKeyHasAProperty(string $fixture): void
+    {
+        $golden = $this->golden($fixture);
         $result = SessionResult::fromArray($golden);
 
         $unmapped = [];

@@ -53,12 +53,18 @@ if ($result->externalUserId === $currentUserId && $result->provesAge(REQUIRED_MI
 }
 ```
 
-Two checks on top of "verified", both on your server:
+Checks on top of "verified", all on your server:
 
 - **Whose result is it?** Compare `$result->externalUserId` with the user id
   your server sent to `init`, never with the `user_id` in the callback URL. A
   result token copied from someone else's callback is a real success, for
   somebody else.
+- **Which website is it for?** When `$result->websitePublicKey` is not null,
+  it must equal your own public key (`pk_live_...` or `pk_test_...`; for a
+  session started with an agent OAuth token, the `akp_...` key of its grant).
+  It is null on a webhook delivery first queued before the API added the
+  field, and on that delivery's retries and resends. Null never means another
+  website: then rely on the key or webhook secret you used.
 - **Which age does it prove?** `provesAge($minAge)` is true only when the
   session passed and its age gate (`checks.age.gate`) is `$minAge` or higher.
   It does not need `checks.age.passed`: a returning user who reused their
@@ -155,7 +161,7 @@ development may do; production code never does.
 
 Pass the **result** token (`xtk_`) from the callback — not the `xit_` init token.
 
-Properties: `$result->token` (the `xtk_` result token), `$result->status`, `$result->verified`, `$result->reason`, `$result->verificationType`, `$result->externalUserId`, `$result->checks`, `$result->createdAt`, `$result->completedAt`, `$result->expiresAt`.
+Properties: `$result->token` (the `xtk_` result token), `$result->status`, `$result->verified`, `$result->reason`, `$result->verificationType`, `$result->externalUserId`, `$result->websitePublicKey` (the public key of the website that started the session, or null when absent), `$result->checks`, `$result->createdAt`, `$result->completedAt`, `$result->expiresAt`.
 
 `$result->checks` is a `ResultChecks` object with one entry per verification
 step — always present, `performed: false` when a step didn't run for this
