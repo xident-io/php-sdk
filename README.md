@@ -36,6 +36,7 @@ $xident = new Client(apiKey: $_ENV['XIDENT_SECRET_KEY']);
 
 // 1. Create init token (your backend, with your secret key)
 const REQUIRED_MIN_AGE = 18; // your site's rule, decided on the server (12 to 25)
+const OUR_PUBLIC_KEY = 'pk_live_xxx'; // your website's public key (pk_live_ / pk_test_)
 
 $session = $xident->verification()->init([
     'callback_url' => 'https://yoursite.com/verify-callback',
@@ -47,8 +48,12 @@ $session = $xident->verification()->init([
 // 2. After user returns, verify server-side (NEVER trust URL params)
 $result = $xident->verification()->getResult($token);
 
-// Grant only when the result belongs to this user AND proves your age.
-if ($result->externalUserId === $currentUserId && $result->provesAge(REQUIRED_MIN_AGE)) {
+// Grant only when the result belongs to this user AND proves your age AND,
+// when it names a website, names yours (null is an old webhook delivery,
+// never another website).
+$forThisWebsite = $result->websitePublicKey === null
+    || $result->websitePublicKey === OUR_PUBLIC_KEY;
+if ($result->externalUserId === $currentUserId && $result->provesAge(REQUIRED_MIN_AGE) && $forThisWebsite) {
     echo $result->ageBracket(); // 18
 }
 ```
@@ -60,11 +65,19 @@ Checks on top of "verified", all on your server:
   result token copied from someone else's callback is a real success, for
   somebody else.
 - **Which website is it for?** When `$result->websitePublicKey` is not null,
-  it must equal your own public key (`pk_live_...` or `pk_test_...`; for a
-  session started with an agent OAuth token, the `akp_...` key of its grant).
-  It is null on a webhook delivery first queued before the API added the
-  field, and on that delivery's retries and resends. Null never means another
+  it must equal your own public key (`pk_live_...` or `pk_test_...`). It is
+  null on a webhook delivery first queued before the API added the field,
+  and on that delivery's retries and resends. Null never means another
   website: then rely on the key or webhook secret you used.
+  For a session started with an agent OAuth access token (`xat_...`), the
+  value is the `akp_...` public key of the key that the token's grant
+  created. It never equals a website's `pk_` key, nor the key of another
+  grant (a new consent creates a new grant with a new `akp_` key). A result
+  read with an `xat_` token finds only sessions of the token's own grant
+  (any other session answers 404), so such a result always carries that
+  grant's key. To compare it, the agent can read the same key in the
+  `api_key` field of `GET /verify/v1/init/{token}` for the init token it
+  received, until that token expires 10 minutes after the init.
 - **Which age does it prove?** `provesAge($minAge)` is true only when the
   session passed and its age gate (`checks.age.gate`) is `$minAge` or higher.
   It does not need `checks.age.passed`: a returning user who reused their
@@ -222,6 +235,7 @@ Automatic retry with exponential backoff (1s, 2s, 4s) on 5xx and network errors 
 class VerificationController extends Controller
 {
     private const REQUIRED_MIN_AGE = 18; // decided on the server, never from the request
+    private const OUR_PUBLIC_KEY = 'pk_live_xxx'; // your website's public key
 
     public function start(Request $request)
     {
@@ -238,8 +252,11 @@ class VerificationController extends Controller
     {
         $xident = new \Xident\SDK\Client(apiKey: config('services.xident.secret_key'));
         $result = $xident->verification()->getResult($request->input('token'));
+        $forThisWebsite = $result->websitePublicKey === null
+            || $result->websitePublicKey === self::OUR_PUBLIC_KEY;
         if ($result->externalUserId === (string) $request->user()->id
             && $result->provesAge(self::REQUIRED_MIN_AGE)
+            && $forThisWebsite
         ) {
             $request->user()->update(['age_verified' => true]);
             return redirect()->route('dashboard');

@@ -39,4 +39,17 @@ final class WebsitePublicKeyTest extends TestCase
         $result = SessionResult::fromArray(self::load(self::WITH_WEBSITE));
         self::assertSame('pk_live_golden0001', $result->websitePublicKey);
     }
+
+    /**
+     * An empty string the API sent stays an empty string: only an absent key
+     * becomes null. empty() instead of isset() would turn "" into null and
+     * make a present (if empty) value look absent.
+     */
+    public function testKeepsAnEmptyStringAsAnEmptyString(): void
+    {
+        $data = self::load(self::WITH_WEBSITE);
+        $data['website_public_key'] = '';
+        $result = SessionResult::fromArray($data);
+        self::assertSame('', $result->websitePublicKey);
+    }
 }
