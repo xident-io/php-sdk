@@ -47,8 +47,12 @@ $result = $xident->verification()->getResult($token);
 
 // Grant only when the result belongs to the user your server started it for
 // (never the user_id in the URL) AND proves the age your site requires
-// (an 18+ result does not open a 21+ page; an ID-only result proves no age).
-if ($result->externalUserId === $userId && $result->provesAge(18)) {
+// (an 18+ result does not open a 21+ page; an ID-only result proves no age)
+// AND, when it names a website, names yours. websitePublicKey is null only on
+// an old webhook delivery; null never means another website.
+$forThisWebsite = $result->websitePublicKey === null
+    || $result->websitePublicKey === $ourPublicKey; // your pk_live_ / pk_test_ key
+if ($result->externalUserId === $userId && $result->provesAge(18) && $forThisWebsite) {
     $ageBracket = $result->ageBracket(); // 18
     $method = $result->method();          // "full", "age_check", "xident_id" or "eu_wallet"
     // Grant access

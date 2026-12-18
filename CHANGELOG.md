@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.5.0]
+
+### Added
+- `SessionResult::$websitePublicKey`: the public key of the website
+  (project) that started the session, `pk_live_...` or `pk_test_...`, or the
+  `akp_...` key of the grant for a session started with an agent OAuth token.
+  The API sends `website_public_key` on every result read and on every webhook
+  first queued after the API added it (xident-io/api#186). It is null on a
+  webhook delivery first queued before that, and on that delivery's retries
+  and resends; null never means another website. When it is not null, check
+  that it equals your own public key.
+
 ## [3.4.0]
 
 `init` no longer refuses an age verification without `min_age` before the

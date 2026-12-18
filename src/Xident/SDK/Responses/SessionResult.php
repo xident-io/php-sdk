@@ -71,6 +71,18 @@ final readonly class SessionResult
          * refuses such a result unless you opt in.
          */
         public bool $test = false,
+        /**
+         * The public key of the website (project) that started the session:
+         * `pk_live_...` or `pk_test_...`, or the `akp_...` key of the grant
+         * for a session started with an agent OAuth token. When it is not
+         * null, check that it equals your own public key.
+         *
+         * Null when the API did not send it: on a webhook delivery first
+         * queued before the API added the field, and on that delivery's
+         * retries and resends. Null never means another website: then rely
+         * on the key or webhook secret you used.
+         */
+        public ?string $websitePublicKey = null,
     ) {}
 
     /**
@@ -231,6 +243,7 @@ final readonly class SessionResult
             completedAt: isset($data['completed_at']) ? (string)$data['completed_at'] : null,
             expiresAt: isset($data['expires_at']) ? (string)$data['expires_at'] : null,
             test: ($data['test'] ?? false) === true,
+            websitePublicKey: isset($data['website_public_key']) ? (string)$data['website_public_key'] : null,
         );
     }
 }
