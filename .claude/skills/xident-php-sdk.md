@@ -107,8 +107,10 @@ match ($event['type']) {
 ```
 
 `session.expired` comes when nobody decides in time, and also when the new
-photos never came. A person can have more than one session: keep the token of
-the newest one, and ignore events of the older ones.
+photos never came. A person can have more than one session. A yes for any of
+them counts, also for an older one. An expired or canceled session never takes
+access away, and a fail does so only when it is about the newest session and
+came after the yes.
 
 ## Error Handling
 
