@@ -325,7 +325,8 @@ class VerificationController extends Controller
         } catch (\Xident\SDK\Exceptions\XidentException $e) {
             // Nobody knows yet how it ended, so say neither "failed" nor "under review".
             report($e);
-            abort(503, 'We cannot read your result right now. Please open this page again in a few minutes.');
+            // Not abort(503, '...'): the 503 page of Laravel does not show the sentence.
+            abort(response('We cannot read your result right now. Please open this page again in a few minutes.', 503));
         }
         // Ask whose result it is before anything else. A review is not for a stranger either.
         abort_if($result->externalUserId !== (string) $request->user()->id, 403, 'This result belongs to somebody else.');

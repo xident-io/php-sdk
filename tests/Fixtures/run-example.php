@@ -118,7 +118,9 @@ namespace {
     function redirect(): \Illuminate\Http\RedirectResponse { return new \Illuminate\Http\RedirectResponse(); }
     function report(\Throwable $e): void {}
     function now(): string { return 'now'; }
-    function abort(int $status, string $page = ''): never { throw new Stopped($status, $page); }
+    /** Laravel's own error pages show the text of a 403, and never the text of a 503. A response is sent as it is. */
+    function abort(int|Stopped $status, string $page = ''): never { throw $status instanceof Stopped ? $status : new Stopped($status, $status === 503 ? 'Service Unavailable' : $page); }
+    function response(string $page, int $status): Stopped { return new Stopped($status, $page); }
     function abort_if(bool $if, int $status, string $page = ''): void { if ($if) { abort($status, $page); } }
 
     // WordPress
