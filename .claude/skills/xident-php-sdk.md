@@ -41,6 +41,8 @@ The user is redirected back to your `success_url` or `failed_url` with `?token=x
 ### Step 3: Verify result server-side (CRITICAL)
 
 ```php
+use Xident\SDK\Enums\SessionStatus;
+
 $token = $_GET['token']; // or $request->input('token') in Laravel
 
 $result = $xident->verification()->getResult($token);
@@ -56,6 +58,14 @@ if ($result->externalUserId === $userId && $result->provesAge(18) && $forThisWeb
     $ageBracket = $result->ageBracket(); // 18
     $method = $result->method();          // "full", "age_check", "xident_id" or "eu_wallet"
     // Grant access
+} elseif ($result->status === SessionStatus::PendingTenantReview) {
+    // A person still checks the document. Show "under review" and start no new
+    // verification: the decision comes as the webhook review.approved or review.rejected.
+} elseif ($result->status === SessionStatus::AwaitingRetake) {
+    // The reviewer asked for new photos. That is not a refusal: let the person
+    // start a new verification.
+} elseif ($result->isPending()) {
+    // Not finished yet: show "in progress" and read the result again later.
 } else {
     // Deny access
 }
@@ -70,13 +80,22 @@ $event = $xident->webhooks()->constructEvent(
     secret: $_ENV['XIDENT_WEBHOOK_SECRET'],
 );
 
+// handleVerified() does the checks of step 3 on SessionResult::fromArray($event['data']).
 match ($event['type']) {
     'session.success', 'session.completed' => handleVerified($event['data']),
     'review.approved' => handleVerified($event['data']), // a reviewer's pass: no session.success follows
     'session.failed' => handleFailed($event['data']),
+    // A reviewer's no. 'awaiting_retake' asks for new photos and is not a refusal.
+    'review.rejected' => $event['data']['status'] === 'awaiting_retake'
+        ? askToVerifyAgain($event['data'])
+        : handleFailed($event['data']),
     default => null,
 };
 ```
+
+`session.expired` comes when nobody decides in time, and also when the new
+photos never came. A person can have more than one session: keep the token of
+the newest one, and ignore events of the older ones.
 
 ## Error Handling
 

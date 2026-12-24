@@ -214,12 +214,60 @@ final class StatusVocabularyTest extends TestCase
 
         $same = "~case 'session\.success':\s+(//.*\s+)*(case 'session\.completed':\s+)?(//.*\s+)*case 'review\.approved':([\s\S]*?)break;~";
         $this->assertSame(1, preg_match($same, $code, $pass), 'both events share one branch');
-        $this->assertStringContainsString('$result->provesAge(REQUIRED_MIN_AGE)', $pass[4]);
-        $this->assertStringContainsString('$result->externalUserId', $pass[4]);
+        // The whole condition and the only one: with "||" a pass that proves no
+        // age would open the door.
+        $website = $file === 'README.md' ? ' && $forThisWebsite' : '';
+        preg_match_all('~\bif \(.*~', $pass[4], $conditions);
+        $this->assertSame(
+            ['if ($result->externalUserId !== null && $result->provesAge(REQUIRED_MIN_AGE)' . $website . ') {'],
+            $conditions[0],
+        );
+        if ($website !== '') {
+            $this->assertMatchesRegularExpression(
+                '~\$forThisWebsite = \$result->websitePublicKey === null\s+\|\| \$result->websitePublicKey === OUR_PUBLIC_KEY;~',
+                $pass[4],
+            );
+        }
 
         // The event comes for a refusal and for new photos. Only the status tells.
         $this->assertSame(1, preg_match("~case 'review\.rejected':([\s\S]*?)break;~", $code, $no));
-        $this->assertStringContainsString("=== 'awaiting_retake'", $no[1]);
+        $this->assertMatchesRegularExpression(
+            "~=== 'awaiting_retake'\) \{\n(\s*//.*\n)?.*New photos needed[\s\S]*\} else \{\n.*(Refused by|refused user)~",
+            $no[1],
+        );
+    }
+
+    /** The token in the address can belong to somebody else, and a pass can be one at a lower age. */
+    #[DataProvider('conditions')]
+    public function testACallbackExampleAsksForThePersonAndTheAge(string $file, string $condition): void
+    {
+        $code = (string)preg_replace('~\s+~', ' ', (string)file_get_contents(__DIR__ . '/../../../' . $file));
+
+        $this->assertSame(1, substr_count($code, $condition));
+    }
+
+    /** @return array<string, array{string, string}> */
+    public static function conditions(): array
+    {
+        $if = 'if ($result->externalUserId === ';
+
+        return [
+            'README' => ['README.md', $if . '$currentUserId && $result->provesAge(REQUIRED_MIN_AGE) && $forThisWebsite) { echo'],
+            'README, Laravel' => ['README.md', $if . '(string) $request->user()->id && $result->provesAge(self::REQUIRED_MIN_AGE) && $forThisWebsite ) { $request->user()->update('],
+            'Laravel' => ['examples/laravel.php', $if . '(string) $user->id && $result->provesAge(self::REQUIRED_MIN_AGE) ) { $user->update('],
+            'Symfony' => ['examples/symfony.php', $if . '$this->getUser()->getUserIdentifier() && $result->provesAge(self::REQUIRED_MIN_AGE) ) { $request->getSession()->set('],
+            'WordPress' => ['examples/wordpress.php', $if . '(string) $userId && $result->provesAge(xident_required_min_age()) ) { update_user_meta('],
+            'basic' => ['examples/basic.php', 'if ($result->externalUserId !== $userId) { echo "<h2 style=\'color:red\'>This result belongs to someone else</h2>"; } elseif ($result->provesAge(REQUIRED_MIN_AGE, allowTest: ALLOW_TEST_RESULTS)) {'],
+        ];
+    }
+
+    /** The old session of a person who starts again still sends session.expired. */
+    public function testTheReadmeSaysWhichEventsToIgnore(): void
+    {
+        $text = (string)preg_replace('~\s+~', ' ', (string)file_get_contents(__DIR__ . '/../../../README.md'));
+
+        $this->assertStringContainsString('- `session.expired` comes when nobody decides in time, and also when the new photos never came.', $text);
+        $this->assertStringContainsString('Keep the token of the newest one, and ignore events of the older ones. Otherwise a late `session.expired` of the old session can take away the access that the new one gave.', $text);
     }
 
     /** @return array<string, array{string}> */
@@ -235,6 +283,31 @@ final class StatusVocabularyTest extends TestCase
 
         $this->assertSame(1, preg_match('~match \(\$event\[.type.\]\) \{([^}]*)\}~', $code, $match));
         $this->assertStringContainsString("'review.approved' => handleVerified(\$event['data']),", $match[1]);
+        // Without this branch a site never hears of a refusal or of new photos.
+        $this->assertStringContainsString(
+            "'review.rejected' => \$event['data']['status'] === 'awaiting_retake'"
+            . " ? askToVerifyAgain(\$event['data']) : handleFailed(\$event['data']),",
+            (string)preg_replace('~\s+~', ' ', $match[1]),
+        );
+    }
+
+    /** An open review and new photos are no refusal, so they must not reach "Deny access". */
+    public function testTheAgentFileDeniesNobodyWhoIsStillChecked(): void
+    {
+        $code = (string)file_get_contents(__DIR__ . '/../../../.claude/skills/xident-php-sdk.md');
+        $code = substr($code, (int)strpos($code, '### Step 3'), (int)strpos($code, '## Webhook Handling') - (int)strpos($code, '### Step 3'));
+
+        $this->assertStringContainsString("\nuse Xident\\SDK\\Enums\\SessionStatus;\n", $code);
+        preg_match_all('~^(?:if|\} elseif|\} else).*~m', $code, $branches);
+        $this->assertSame([
+            'if ($result->externalUserId === $userId && $result->provesAge(18) && $forThisWebsite) {',
+            '} elseif ($result->status === SessionStatus::PendingTenantReview) {',
+            '} elseif ($result->status === SessionStatus::AwaitingRetake) {',
+            '} elseif ($result->isPending()) {',
+            '} else {',
+        ], $branches[0]);
+        $this->assertSame(1, substr_count($code, '// Deny access'));
+        $this->assertStringContainsString("} else {\n    // Deny access\n}", $code);
     }
 
     public function testReasonIsCarriedForNonSuccessTerminalStatus(): void
