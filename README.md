@@ -185,21 +185,25 @@ Properties: `$result->token` (the `xtk_` result token), `$result->status`, `$res
 |------|-------|---------------|----------------|
 | `Pending`, `InProgress` | `pending`, `in_progress` | true | false |
 | `PendingTenantReview` | `pending_tenant_review`: a person checks the document | true | false |
-| `AwaitingRetake` | `awaiting_retake`: the reviewer asked the visitor to try again | true | false |
-| `Success`, `Failed`, `Canceled`, `Claimed` | `success`, `failed`, `canceled`, `claimed` | false | true |
-| `Expired` | `expired`: the session ran out of time | false | true |
-| `Retaken` | `retaken`: a retake replaced this session, read the new one | false | true |
+| `AwaitingRetake` | `awaiting_retake`: the reviewer asked for new photos. Not a refusal: if the person has left the page, start a new verification | true | false |
+| `Success`, `Failed`, `Canceled` | `success`, `failed`, `canceled` | false | true |
+| `Claimed` | `claimed`: the API never sends it, it reports `success` | false | true |
+| `Expired` | `expired`: the time ran out | false | true |
+| `Retaken` | `retaken`: the person tried again, and a new session replaced this one. Not a refusal: the new token comes with the next callback or webhook, matched by `external_user_id` | false | true |
+
+From 3.5.0 there is a case for each of `pending_tenant_review`,
+`awaiting_retake`, `expired` and `retaken`. Up to 3.4.0 this SDK turned each of
+these four words into `Pending`.
+
+`isTerminal()` says that this session has ended. A `failed` one can still
+change, for example to `retaken` when the person tries again on the page.
 
 A value that this SDK does not know reads as `Pending`. So give a `match` on
-`SessionStatus` a `default`: a later release can add a case. Give a review a
-page of its own in your callback:
+`SessionStatus` a `default`: a later release can add a case. (The Go package
+differs: it passes such a word on, and there both helpers are false.)
 
-```php
-if ($result->status === \Xident\SDK\Enums\SessionStatus::PendingTenantReview) {
-    // "Under review". Do not start a new check: the decision comes to this
-    // same token, and as a webhook.
-}
-```
+Give a review, and a reviewer's wish for new photos, a page of its own in your
+callback. The [Laravel example](#laravel-example) shows both.
 
 `$result->checks` is a `ResultChecks` object with one entry per verification
 step — always present, `performed: false` when a step didn't run for this
@@ -226,7 +230,37 @@ $event = $xident->webhooks()->constructEvent(
     secret:    'whsec_xxx',
 );
 // $event['type'], $event['data']
+
+switch ($event['type']) {
+    case 'session.success':
+    case 'review.approved': // a reviewer's pass: no session.success follows
+        // The data is the same result getResult() returns: do the same checks.
+        $result = \Xident\SDK\Responses\SessionResult::fromArray($event['data']);
+        if ($result->externalUserId !== null && $result->provesAge(REQUIRED_MIN_AGE)) {
+            // mark the user $result->externalUserId as age-verified
+        }
+        break;
+    case 'review.rejected':
+        if ($event['data']['status'] === 'awaiting_retake') {
+            // New photos needed, not a refusal: let the person verify again
+        } else {
+            // Refused by the reviewer: handle it like session.failed
+        }
+        break;
+}
 ```
+
+**A reviewer's decision sends `review.approved` or `review.rejected`, and never
+also `session.success` or `session.failed`.** Subscribe to both, or a person
+whom a reviewer passed never gets in.
+
+- `review.approved`: the data is the same result as for `session.success`. Do
+  the same checks on it.
+- `review.rejected` comes for a refusal and for new photos. Read
+  `$event['data']['status']`: `failed` is a refusal, `awaiting_retake` is not. If
+  the person has left the page, start a new verification.
+- Find the person with `external_user_id`, or the session with `token`.
+- When nobody decides in time, `session.expired` comes instead.
 
 ## Error Handling
 
@@ -285,6 +319,16 @@ class VerificationController extends Controller
         ) {
             $request->user()->update(['age_verified' => true]);
             return redirect()->route('dashboard');
+        }
+        // A person still checks the document. Do not start a new verification:
+        // the decision comes as the webhook review.approved or review.rejected.
+        if ($result->status === \Xident\SDK\Enums\SessionStatus::PendingTenantReview) {
+            return redirect()->route('verify.under-review');
+        }
+        // The reviewer asked for new photos. That is not a refusal: let the
+        // person start a new verification.
+        if ($result->status === \Xident\SDK\Enums\SessionStatus::AwaitingRetake) {
+            return redirect()->route('verify.again');
         }
         return redirect()->route('verify.failed');
     }

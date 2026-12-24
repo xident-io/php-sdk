@@ -105,9 +105,14 @@ add_action('template_redirect', function (): void {
             update_user_meta($userId, 'age_bracket', $result->ageBracket());
             wp_redirect(home_url('/age-verified/'));
         } elseif ($result->status === SessionStatus::PendingTenantReview) {
-            // A person still checks the document. Do not start a new check:
-            // the decision comes to this same token, and as a webhook.
+            // A person still checks the document. Do not start a new
+            // verification: the decision comes as the webhook review.approved
+            // or review.rejected.
             wp_redirect(home_url('/verification-under-review/'));
+        } elseif ($result->status === SessionStatus::AwaitingRetake) {
+            // The reviewer asked for new photos. That is not a refusal: let
+            // the person start a new verification.
+            wp_redirect(home_url('/verification-again/'));
         } else {
             wp_redirect(home_url('/verification-failed/'));
         }

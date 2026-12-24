@@ -79,10 +79,16 @@ class VerificationController extends AbstractController
                 return $this->redirectToRoute('verify_success');
             }
 
-            // A person still checks the document. Do not start a new check: the
-            // decision comes to this same token, and as a webhook.
+            // A person still checks the document. Do not start a new verification:
+            // the decision comes as the webhook review.approved or review.rejected.
             if ($result->status === SessionStatus::PendingTenantReview) {
                 return $this->redirectToRoute('verify_under_review');
+            }
+
+            // The reviewer asked for new photos. That is not a refusal: let the
+            // person start a new verification.
+            if ($result->status === SessionStatus::AwaitingRetake) {
+                return $this->redirectToRoute('verify_again');
             }
 
             return $this->redirectToRoute('verify_failed');

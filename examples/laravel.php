@@ -85,10 +85,16 @@ class VerificationController extends Controller
                 return redirect()->route('verification.success');
             }
 
-            // A person still checks the document. Do not start a new check: the
-            // decision comes to this same token, and as a webhook.
+            // A person still checks the document. Do not start a new verification:
+            // the decision comes as the webhook review.approved or review.rejected.
             if ($result->status === SessionStatus::PendingTenantReview) {
                 return redirect()->route('verification.under-review');
+            }
+
+            // The reviewer asked for new photos. That is not a refusal: let the
+            // person start a new verification.
+            if ($result->status === SessionStatus::AwaitingRetake) {
+                return redirect()->route('verification.again');
             }
 
             return redirect()->route('verification.failed');
@@ -105,5 +111,6 @@ class VerificationController extends Controller
 //     Route::get('/verify/callback', [VerificationController::class, 'callback'])->name('verification.callback');
 //     Route::view('/verify/success', 'verification.success')->name('verification.success');
 //     Route::view('/verify/under-review', 'verification.under-review')->name('verification.under-review');
+//     Route::view('/verify/again', 'verification.again')->name('verification.again');
 //     Route::view('/verify/failed', 'verification.failed')->name('verification.failed');
 // });

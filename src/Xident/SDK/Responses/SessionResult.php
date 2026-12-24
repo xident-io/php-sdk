@@ -127,7 +127,10 @@ final readonly class SessionResult
             || $this->status === SessionStatus::AwaitingRetake;
     }
 
-    /** Session has reached a terminal state (no more changes possible). */
+    /**
+     * The session has ended. A `failed` one can still change, for example to
+     * `retaken` when the person tries again on the page.
+     */
     public function isTerminal(): bool
     {
         return $this->status->isTerminal();

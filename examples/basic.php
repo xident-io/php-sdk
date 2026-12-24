@@ -101,8 +101,11 @@ if ($callbackToken) {
         } elseif ($result->isFailed()) {
             echo "<h2 style='color:red'>Verification failed</h2>";
         } elseif ($result->status === SessionStatus::PendingTenantReview) {
-            // The decision comes to this same token, and as a webhook.
+            // The decision comes as the webhook review.approved or review.rejected.
             echo "<h2 style='color:orange'>A person still checks your document</h2>";
+        } elseif ($result->status === SessionStatus::AwaitingRetake) {
+            // The reviewer asked for new photos. That is not a refusal.
+            echo "<h2 style='color:orange'>New photos are needed, please start again</h2>";
         } elseif ($result->isPending()) {
             echo "<h2 style='color:orange'>Still in progress...</h2>";
         }

@@ -17,8 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and resends; null never means another website. When it is not null, check
   that it equals your own public key.
 - `SessionStatus::PendingTenantReview`, `AwaitingRetake`, `Expired` and
-  `Retaken`. The API already sent these four words; earlier versions turned
-  each of them into `Pending`.
+  `Retaken`. The API already sent these four words; up to 3.4.0 this SDK
+  turned each of them into `Pending`.
 
 ### Changed
 - **A `match` on `SessionStatus` without a `default` now meets four new cases**
@@ -29,6 +29,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `isPending()` stays true.
 - `$result->status === SessionStatus::Pending` no longer matches these four. Use
   `isPending()`.
+- README and examples: a webhook handler also needs `review.approved` and
+  `review.rejected`. A reviewer's decision sends one of them, and never also
+  `session.success` or `session.failed`.
 
 ## [3.4.0]
 

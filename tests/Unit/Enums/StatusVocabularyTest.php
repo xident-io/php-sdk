@@ -95,7 +95,8 @@ final class StatusVocabularyTest extends TestCase
     }
 
     /**
-     * Every word that the API can send, and what the two helpers say to it.
+     * Every word that this package knows, and what the two helpers say to it.
+     * The API sends all of them but `claimed`, which it reports as `success`.
      * The four words of the review came later: until then they all read as
      * `pending`, so a site could not tell "a person is checking the document"
      * from "the visitor is not done yet", and waited for ever on a session
@@ -142,33 +143,89 @@ final class StatusVocabularyTest extends TestCase
     }
 
     /**
-     * The result says that a review is open, not the address: anyone can edit
-     * an address. So the examples ask the result. Each imports the enum: PHP
-     * looks for a class only when the line runs, so a missing import would
-     * show up with the first review, not before.
+     * The result says that a review is open, or that the reviewer wants new
+     * photos, not the address: anyone can edit an address. So the examples ask
+     * the result, and each word gets its own answer: a review is no pass, and
+     * new photos are no refusal. isPending() is true for both words, so it
+     * must come after them. Each file imports the enum: PHP looks for a class
+     * only when the line runs, so a missing import would show up with the
+     * first review, not before.
      */
     #[DataProvider('callbackExamples')]
-    public function testACallbackExampleShowsAReview(string $file): void
+    public function testACallbackExampleAnswersAReviewAndNewPhotos(string $file, string $review, string $again): void
     {
         $code = (string)file_get_contents(__DIR__ . '/../../../' . $file);
-
+        // The comments go, so that an answer stands right behind its question.
+        $code = (string)preg_replace('~^\s*//.*\n~m', '', $code);
         $read = strpos($code, '->getResult(');
-        $review = strpos($code, '$result->status === SessionStatus::PendingTenantReview');
         $this->assertNotFalse($read, 'the result is read');
-        $this->assertNotFalse($review, 'the result is asked for a review');
-        $this->assertGreaterThan($read, $review);
-        $this->assertStringContainsString('use Xident\\SDK\\Enums\\SessionStatus;', $code);
+
+        foreach (['PendingTenantReview' => $review, 'AwaitingRetake' => $again] as $case => $answer) {
+            $asked = '~\$result->status === (\\\\Xident\\\\SDK\\\\Enums\\\\)?SessionStatus::' . $case . '\) \{\s*' . preg_quote($answer, '~') . '~';
+            $this->assertSame(1, preg_match($asked, $code, $found, PREG_OFFSET_CAPTURE), "$case is answered with $answer");
+            $this->assertGreaterThan($read, $found[0][1]);
+            $waiting = strpos($code, '$result->isPending()', $read);
+            $this->assertTrue($waiting === false || $found[0][1] < $waiting, "$case is asked before isPending()");
+            $this->assertTrue(isset($found[1]) || str_contains($code, 'use Xident\\SDK\\Enums\\SessionStatus;'), 'the enum is known');
+        }
     }
 
-    /** @return array<string, array{string}> */
+    /** @return array<string, array{string, string, string}> file, answer to a review, answer to new photos */
     public static function callbackExamples(): array
     {
         return [
-            'laravel' => ['examples/laravel.php'],
-            'symfony' => ['examples/symfony.php'],
-            'basic' => ['examples/basic.php'],
-            'wordpress' => ['examples/wordpress.php'],
+            'laravel' => [
+                'examples/laravel.php',
+                "return redirect()->route('verification.under-review');",
+                "return redirect()->route('verification.again');",
+            ],
+            'symfony' => [
+                'examples/symfony.php',
+                "return \$this->redirectToRoute('verify_under_review');",
+                "return \$this->redirectToRoute('verify_again');",
+            ],
+            'basic' => [
+                'examples/basic.php',
+                "echo \"<h2 style='color:orange'>A person still checks your document</h2>\";",
+                "echo \"<h2 style='color:orange'>New photos are needed, please start again</h2>\";",
+            ],
+            'wordpress' => [
+                'examples/wordpress.php',
+                "wp_redirect(home_url('/verification-under-review/'));",
+                "wp_redirect(home_url('/verification-again/'));",
+            ],
+            'the Laravel class of the README' => [
+                'README.md',
+                "return redirect()->route('verify.under-review');",
+                "return redirect()->route('verify.again');",
+            ],
         ];
+    }
+
+    /**
+     * A reviewer's decision sends review.approved or review.rejected, and never
+     * also session.success. A site that knows only session.success never lets
+     * the person in whom a reviewer passed.
+     */
+    #[DataProvider('webhookExamples')]
+    public function testAWebhookExampleKnowsADecision(string $file): void
+    {
+        $code = (string)file_get_contents(__DIR__ . '/../../../' . $file);
+
+        $same = "~case 'session\.success':\s+(//.*\s+)*(case 'session\.completed':\s+)?(//.*\s+)*case 'review\.approved':([\s\S]*?)break;~";
+        $this->assertSame(1, preg_match($same, $code, $pass), 'both events share one branch');
+        $this->assertStringContainsString('$result->provesAge(REQUIRED_MIN_AGE)', $pass[4]);
+        $this->assertStringContainsString('$result->externalUserId', $pass[4]);
+
+        // The event comes for a refusal and for new photos. Only the status tells.
+        $this->assertSame(1, preg_match("~case 'review\.rejected':([\s\S]*?)break;~", $code, $no));
+        $this->assertStringContainsString("=== 'awaiting_retake'", $no[1]);
+    }
+
+    /** @return array<string, array{string}> */
+    public static function webhookExamples(): array
+    {
+        return ['webhook' => ['examples/webhook.php'], 'README' => ['README.md']];
     }
 
     public function testReasonIsCarriedForNonSuccessTerminalStatus(): void

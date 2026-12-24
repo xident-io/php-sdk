@@ -7,11 +7,10 @@ namespace Xident\SDK\Enums;
 /**
  * Verification session states.
  *
- * The API uses ONE vocabulary for the outcome across every surface — the
- * result endpoint, the webhook payload and the browser callback's `?status=`
- * query parameter all use these same words. Earlier versions of this SDK
- * documented a spelling difference between the callback and the result
- * endpoint; that is no longer true.
+ * The result endpoint and the webhooks use these words. The `?status=` of the
+ * browser callback has only three of them: `success`, `failed` and `canceled`.
+ * It can say `canceled` while the result says `pending_tenant_review`: the
+ * visitor left while a person still checks the document.
  */
 enum SessionStatus: string
 {
@@ -29,27 +28,38 @@ enum SessionStatus: string
 
     case Failed = 'failed';
     case Canceled = 'canceled';
+
+    /**
+     * The API never sends this word: it reports such a session as `success`.
+     * It stays here so that older code still works.
+     */
     case Claimed = 'claimed';
 
-    /** The session ran out of time before it finished. Terminal. */
+    /**
+     * The time ran out: the visitor did not finish, or nobody decided the
+     * review. Terminal.
+     */
     case Expired = 'expired';
 
     /**
-     * A document waits for a person's review. Not terminal: the decision
-     * turns it into `Success` or `Failed`, or into `AwaitingRetake`. Show the
-     * visitor "under review", and do not start a new session.
+     * A document waits for a person's review. Not terminal. Show the visitor
+     * "under review", and do not start a new verification: the decision comes
+     * as the webhook `review.approved` or `review.rejected`.
      */
     case PendingTenantReview = 'pending_tenant_review';
 
     /**
-     * The reviewer asked the person to try again. Not terminal: a new session
-     * (the retake) is created, and this one becomes `Retaken`.
+     * The reviewer asked for new photos. Not terminal, and not a refusal.
+     * Xident starts nothing by itself: a person who still has the page open
+     * can take the photos there. If the person has left the page, start a new
+     * verification.
      */
     case AwaitingRetake = 'awaiting_retake';
 
     /**
-     * A retake replaced this session. Terminal: read the result of the new
-     * session instead.
+     * The person tried again on the page, and a new session replaced this
+     * one. Terminal, and not a refusal. The new token comes with the next
+     * callback or webhook: match it by the external user id.
      */
     case Retaken = 'retaken';
 
@@ -89,7 +99,10 @@ enum SessionStatus: string
         return self::tryFrom($raw === self::LEGACY_SUCCESS ? self::Success->value : $raw);
     }
 
-    /** Whether the session has reached a terminal state. */
+    /**
+     * Whether the session has ended. A `Failed` one can still change, for
+     * example to `Retaken` when the person tries again on the page.
+     */
     public function isTerminal(): bool
     {
         return match ($this) {
