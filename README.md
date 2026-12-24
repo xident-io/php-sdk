@@ -103,7 +103,10 @@ session passed; it never lets one through. Never pass 0.
 4. Widget redirects the browser back to your `callback_url` with query params:
    `status` (`success`, `failed`, or `canceled`), `token`
    (the **result** token, `xtk_` prefixed — a different token from the `xit_`
-   init token), and `user_id` (if you supplied one).
+   init token), and `user_id` (if you supplied one). When the visitor left
+   while a person still checks the document, `status` is `canceled` and there is
+   also `xident_review=pending`. Ignore a parameter that you do not know: a
+   later release can add one.
 5. Your backend calls `GET /verify/v1/result/{token}` with the `xtk_` result
    token to get the result
 6. You make the authorization decision based on the verified result
@@ -175,6 +178,28 @@ development may do; production code never does.
 Pass the **result** token (`xtk_`) from the callback — not the `xit_` init token.
 
 Properties: `$result->token` (the `xtk_` result token), `$result->status`, `$result->verified`, `$result->reason`, `$result->verificationType`, `$result->externalUserId`, `$result->websitePublicKey` (the public key of the website that started the session, or null when absent), `$result->checks`, `$result->createdAt`, `$result->completedAt`, `$result->expiresAt`.
+
+`$result->status` is a `SessionStatus` with one of these values:
+
+| Case | Value | `isPending()` | `isTerminal()` |
+|------|-------|---------------|----------------|
+| `Pending`, `InProgress` | `pending`, `in_progress` | true | false |
+| `PendingTenantReview` | `pending_tenant_review`: a person checks the document | true | false |
+| `AwaitingRetake` | `awaiting_retake`: the reviewer asked the visitor to try again | true | false |
+| `Success`, `Failed`, `Canceled`, `Claimed` | `success`, `failed`, `canceled`, `claimed` | false | true |
+| `Expired` | `expired`: the session ran out of time | false | true |
+| `Retaken` | `retaken`: a retake replaced this session, read the new one | false | true |
+
+A value that this SDK does not know reads as `Pending`. So give a `match` on
+`SessionStatus` a `default`: a later release can add a case. Give a review a
+page of its own in your callback:
+
+```php
+if ($result->status === \Xident\SDK\Enums\SessionStatus::PendingTenantReview) {
+    // "Under review". Do not start a new check: the decision comes to this
+    // same token, and as a webhook.
+}
+```
 
 `$result->checks` is a `ResultChecks` object with one entry per verification
 step — always present, `performed: false` when a step didn't run for this

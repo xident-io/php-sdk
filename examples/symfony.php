@@ -11,6 +11,7 @@ use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 use Xident\SDK\Client;
+use Xident\SDK\Enums\SessionStatus;
 use Xident\SDK\Exceptions\XidentException;
 
 class VerificationController extends AbstractController
@@ -76,6 +77,12 @@ class VerificationController extends AbstractController
                 $request->getSession()->set('age_verified', true);
                 $request->getSession()->set('age_bracket', $result->ageBracket());
                 return $this->redirectToRoute('verify_success');
+            }
+
+            // A person still checks the document. Do not start a new check: the
+            // decision comes to this same token, and as a webhook.
+            if ($result->status === SessionStatus::PendingTenantReview) {
+                return $this->redirectToRoute('verify_under_review');
             }
 
             return $this->redirectToRoute('verify_failed');

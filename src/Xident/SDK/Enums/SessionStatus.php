@@ -31,6 +31,28 @@ enum SessionStatus: string
     case Canceled = 'canceled';
     case Claimed = 'claimed';
 
+    /** The session ran out of time before it finished. Terminal. */
+    case Expired = 'expired';
+
+    /**
+     * A document waits for a person's review. Not terminal: the decision
+     * turns it into `Success` or `Failed`, or into `AwaitingRetake`. Show the
+     * visitor "under review", and do not start a new session.
+     */
+    case PendingTenantReview = 'pending_tenant_review';
+
+    /**
+     * The reviewer asked the person to try again. Not terminal: a new session
+     * (the retake) is created, and this one becomes `Retaken`.
+     */
+    case AwaitingRetake = 'awaiting_retake';
+
+    /**
+     * A retake replaced this session. Terminal: read the result of the new
+     * session instead.
+     */
+    case Retaken = 'retaken';
+
     /**
      * @deprecated The API renamed this verdict from `completed` to `success`
      * in July 2026, because "completed" described a lifecycle and was read by
@@ -71,7 +93,8 @@ enum SessionStatus: string
     public function isTerminal(): bool
     {
         return match ($this) {
-            self::Success, self::Failed, self::Canceled, self::Claimed => true,
+            self::Success, self::Failed, self::Canceled, self::Claimed,
+            self::Expired, self::Retaken => true,
             default => false,
         };
     }

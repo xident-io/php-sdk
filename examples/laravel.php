@@ -18,6 +18,7 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Http\RedirectResponse;
 use Xident\SDK\Client;
+use Xident\SDK\Enums\SessionStatus;
 use Xident\SDK\Exceptions\XidentException;
 
 class VerificationController extends Controller
@@ -84,6 +85,12 @@ class VerificationController extends Controller
                 return redirect()->route('verification.success');
             }
 
+            // A person still checks the document. Do not start a new check: the
+            // decision comes to this same token, and as a webhook.
+            if ($result->status === SessionStatus::PendingTenantReview) {
+                return redirect()->route('verification.under-review');
+            }
+
             return redirect()->route('verification.failed');
         } catch (XidentException $e) {
             report($e);
@@ -97,5 +104,6 @@ class VerificationController extends Controller
 //     Route::get('/verify', [VerificationController::class, 'start'])->name('verification.start');
 //     Route::get('/verify/callback', [VerificationController::class, 'callback'])->name('verification.callback');
 //     Route::view('/verify/success', 'verification.success')->name('verification.success');
+//     Route::view('/verify/under-review', 'verification.under-review')->name('verification.under-review');
 //     Route::view('/verify/failed', 'verification.failed')->name('verification.failed');
 // });

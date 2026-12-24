@@ -20,6 +20,7 @@ require_once __DIR__ . '/../vendor/autoload.php';
 // Or without Composer: require_once __DIR__ . '/../autoload.php';
 
 use Xident\SDK\Client;
+use Xident\SDK\Enums\SessionStatus;
 use Xident\SDK\Exceptions\XidentException;
 
 /**
@@ -99,6 +100,9 @@ if ($callbackToken) {
             echo "<h2 style='color:red'>Verified, but not for the age this site requires</h2>";
         } elseif ($result->isFailed()) {
             echo "<h2 style='color:red'>Verification failed</h2>";
+        } elseif ($result->status === SessionStatus::PendingTenantReview) {
+            // The decision comes to this same token, and as a webhook.
+            echo "<h2 style='color:orange'>A person still checks your document</h2>";
         } elseif ($result->isPending()) {
             echo "<h2 style='color:orange'>Still in progress...</h2>";
         }

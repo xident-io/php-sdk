@@ -9,6 +9,7 @@
 // require_once __DIR__ . '/xident-php/autoload.php';
 
 use Xident\SDK\Client;
+use Xident\SDK\Enums\SessionStatus;
 use Xident\SDK\Exceptions\XidentException;
 
 /**
@@ -103,6 +104,10 @@ add_action('template_redirect', function (): void {
             update_user_meta($userId, 'age_verified', true);
             update_user_meta($userId, 'age_bracket', $result->ageBracket());
             wp_redirect(home_url('/age-verified/'));
+        } elseif ($result->status === SessionStatus::PendingTenantReview) {
+            // A person still checks the document. Do not start a new check:
+            // the decision comes to this same token, and as a webhook.
+            wp_redirect(home_url('/verification-under-review/'));
         } else {
             wp_redirect(home_url('/verification-failed/'));
         }

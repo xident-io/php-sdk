@@ -114,11 +114,17 @@ final readonly class SessionResult
         return $this->status === SessionStatus::Failed;
     }
 
-    /** Session is still in progress (pending or in_progress). */
+    /**
+     * There is no outcome yet: the visitor is not done (`pending`,
+     * `in_progress`), a person reviews the document (`pending_tenant_review`),
+     * or the visitor was asked to try again (`awaiting_retake`).
+     */
     public function isPending(): bool
     {
         return $this->status === SessionStatus::Pending
-            || $this->status === SessionStatus::InProgress;
+            || $this->status === SessionStatus::InProgress
+            || $this->status === SessionStatus::PendingTenantReview
+            || $this->status === SessionStatus::AwaitingRetake;
     }
 
     /** Session has reached a terminal state (no more changes possible). */
