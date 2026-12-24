@@ -32,6 +32,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - README and examples: a webhook handler also needs `review.approved` and
   `review.rejected`. A reviewer's decision sends one of them, and never also
   `session.success` or `session.failed`.
+- README and examples: the callback asks first whose result it is, before it
+  says anything about it. When the result cannot be read, it answers 503 and
+  asks the person to open the page again: nobody knows yet how the check ended.
+  The webhook example needs its secret.
 
 ## [3.4.0]
 

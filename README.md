@@ -27,6 +27,9 @@ composer require xident-io/php-sdk
 
 Without Composer: `require_once '/path/to/xident-php/autoload.php';`
 
+This README needs version 3.5.0 or later of this package: the cases
+`PendingTenantReview`, `AwaitingRetake`, `Expired` and `Retaken` are new there.
+
 ## Quick Start
 
 ```php
@@ -227,7 +230,7 @@ Verify HMAC-SHA256 webhook signature and parse event.
 $event = $xident->webhooks()->constructEvent(
     payload:   file_get_contents('php://input'),
     signature: $_SERVER['HTTP_X_XIDENT_SIGNATURE'],
-    secret:    'whsec_xxx',
+    secret:    $_ENV['XIDENT_WEBHOOK_SECRET'],
 );
 // $event['type'], $event['data']
 
@@ -297,6 +300,7 @@ Automatic retry with exponential backoff (1s, 2s, 4s) on 5xx and network errors 
 ## Laravel Example
 
 ```php
+// Both routes sit behind the `auth` middleware, so there is always a user.
 class VerificationController extends Controller
 {
     private const REQUIRED_MIN_AGE = 18; // decided on the server, never from the request
@@ -316,13 +320,19 @@ class VerificationController extends Controller
     public function callback(Request $request)
     {
         $xident = new \Xident\SDK\Client(apiKey: config('services.xident.secret_key'));
-        $result = $xident->verification()->getResult($request->input('token'));
+        try {
+            $result = $xident->verification()->getResult((string) $request->input('token'));
+        } catch (\Xident\SDK\Exceptions\XidentException $e) {
+            // Nobody knows yet how it ended, so say neither "failed" nor "under review".
+            report($e);
+            abort(503, 'We cannot read your result right now. Please open this page again in a few minutes.');
+        }
+        // Ask whose result it is before anything else. A review is not for a stranger either.
+        abort_if($result->externalUserId !== (string) $request->user()->id, 403, 'This result belongs to somebody else.');
+
         $forThisWebsite = $result->websitePublicKey === null
             || $result->websitePublicKey === self::OUR_PUBLIC_KEY;
-        if ($result->externalUserId === (string) $request->user()->id
-            && $result->provesAge(self::REQUIRED_MIN_AGE)
-            && $forThisWebsite
-        ) {
+        if ($result->provesAge(self::REQUIRED_MIN_AGE) && $forThisWebsite) {
             $request->user()->update(['age_verified' => true]);
             return redirect()->route('dashboard');
         }

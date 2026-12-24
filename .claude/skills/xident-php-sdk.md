@@ -8,8 +8,11 @@ description: Integrate Xident age verification into a PHP application using the 
 ## Install
 
 ```bash
-composer require xident/xident-php
+composer require xident-io/php-sdk
 ```
+
+This file needs version 3.5.0 or later of this package: older ones do not know
+`SessionStatus::PendingTenantReview` and `SessionStatus::AwaitingRetake`.
 
 ## Complete Integration (3 Steps)
 
@@ -42,19 +45,29 @@ The user is redirected back to your `success_url` or `failed_url` with `?token=x
 
 ```php
 use Xident\SDK\Enums\SessionStatus;
+use Xident\SDK\Exceptions\XidentException;
 
+// This page needs a signed-in user: without one, show the login first.
 $token = $_GET['token']; // or $request->input('token') in Laravel
 
-$result = $xident->verification()->getResult($token);
+try {
+    $result = $xident->verification()->getResult($token);
+} catch (XidentException $e) {
+    // Nobody knows yet how it ended, so say neither "failed" nor "under review".
+    http_response_code(503);
+    exit('We cannot read your result right now. Please open this page again in a few minutes.');
+}
 
-// Grant only when the result belongs to the user your server started it for
-// (never the user_id in the URL) AND proves the age your site requires
+// Ask first whose result it is: the user your server started it for (never the
+// user_id in the URL). Then grant only when it proves the age your site requires
 // (an 18+ result does not open a 21+ page; an ID-only result proves no age)
 // AND, when it names a website, names yours. websitePublicKey is null only on
 // an old webhook delivery; null never means another website.
 $forThisWebsite = $result->websitePublicKey === null
     || $result->websitePublicKey === $ourPublicKey; // your pk_live_ / pk_test_ key
-if ($result->externalUserId === $userId && $result->provesAge(18) && $forThisWebsite) {
+if ($result->externalUserId !== $userId) {
+    // Somebody else's result: answer 403 and say nothing about it.
+} elseif ($result->provesAge(18) && $forThisWebsite) {
     $ageBracket = $result->ageBracket(); // 18
     $method = $result->method();          // "full", "age_check", "xident_id" or "eu_wallet"
     // Grant access

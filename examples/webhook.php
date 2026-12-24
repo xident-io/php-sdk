@@ -28,7 +28,7 @@ try {
     $event = $xident->webhooks()->constructEvent(
         payload:   $payload,
         signature: $signature,
-        secret:    getenv('XIDENT_WEBHOOK_SECRET') ?: 'whsec_xxx',
+        secret:    getenv('XIDENT_WEBHOOK_SECRET') ?: '', // required: without it every webhook gets a 400
         tolerance: 300, // Reject events older than 5 minutes
     );
 

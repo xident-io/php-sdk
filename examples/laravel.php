@@ -3,6 +3,7 @@
  * Xident PHP SDK — Laravel Integration Example
  *
  * Add to your routes/web.php or a controller.
+ * This example needs version 3.5.0 or later of this package.
  */
 
 // ─── config/services.php ───
@@ -65,43 +66,42 @@ class VerificationController extends Controller
 
         try {
             $result = $this->xident->verification()->getResult($token);
-
-            // Grant only when both hold:
-            // 1. The result belongs to the signed-in user. Compare with the id
-            //    this server sent as user_id, never with the user_id in the
-            //    callback URL: a result token copied from someone else's
-            //    callback is a real success, for somebody else.
-            // 2. It proves the age this site requires. An 18+ result does not
-            //    open a 21+ page, and an ID-only result proves no age.
-            if ($result->externalUserId === (string) $user->id
-                && $result->provesAge(self::REQUIRED_MIN_AGE)
-            ) {
-                $user->update([
-                    'age_verified'    => true,
-                    'age_bracket'     => $result->ageBracket(),
-                    'verified_method' => $result->method(),
-                    'verified_at'     => now(),
-                ]);
-                return redirect()->route('verification.success');
-            }
-
-            // A person still checks the document. Do not start a new verification:
-            // the decision comes as the webhook review.approved or review.rejected.
-            if ($result->status === SessionStatus::PendingTenantReview) {
-                return redirect()->route('verification.under-review');
-            }
-
-            // The reviewer asked for new photos. That is not a refusal: let the
-            // person start a new verification.
-            if ($result->status === SessionStatus::AwaitingRetake) {
-                return redirect()->route('verification.again');
-            }
-
-            return redirect()->route('verification.failed');
         } catch (XidentException $e) {
+            // Nobody knows yet how it ended, so say neither "failed" nor "under review".
             report($e);
-            return redirect()->route('verification.failed');
+            abort(503, 'We cannot read your result right now. Please open this page again in a few minutes.');
         }
+
+        // Whose result is it? Compare with the id this server sent as user_id,
+        // never with the user_id in the callback URL: a result token copied from
+        // someone else's callback is a real success, for somebody else.
+        abort_if($result->externalUserId !== (string) $user->id, 403, 'This result belongs to somebody else.');
+
+        // It must also prove the age this site requires. An 18+ result does not
+        // open a 21+ page, and an ID-only result proves no age.
+        if ($result->provesAge(self::REQUIRED_MIN_AGE)) {
+            $user->update([
+                'age_verified'    => true,
+                'age_bracket'     => $result->ageBracket(),
+                'verified_method' => $result->method(),
+                'verified_at'     => now(),
+            ]);
+            return redirect()->route('verification.success');
+        }
+
+        // A person still checks the document. Do not start a new verification:
+        // the decision comes as the webhook review.approved or review.rejected.
+        if ($result->status === SessionStatus::PendingTenantReview) {
+            return redirect()->route('verification.under-review');
+        }
+
+        // The reviewer asked for new photos. That is not a refusal: let the
+        // person start a new verification.
+        if ($result->status === SessionStatus::AwaitingRetake) {
+            return redirect()->route('verification.again');
+        }
+
+        return redirect()->route('verification.failed');
     }
 }
 

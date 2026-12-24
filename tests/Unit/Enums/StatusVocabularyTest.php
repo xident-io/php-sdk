@@ -237,28 +237,15 @@ final class StatusVocabularyTest extends TestCase
         );
     }
 
-    /** The token in the address can belong to somebody else, and a pass can be one at a lower age. */
-    #[DataProvider('conditions')]
-    public function testACallbackExampleAsksForThePersonAndTheAge(string $file, string $condition): void
+    /**
+     * The token in the address can belong to somebody else, and a pass can be one
+     * at a lower age. ExamplesTest runs the examples; these few lines cannot run.
+     */
+    public function testTheQuickStartAsksForThePersonAndTheAge(): void
     {
-        $code = (string)preg_replace('~\s+~', ' ', (string)file_get_contents(__DIR__ . '/../../../' . $file));
+        $code = (string)file_get_contents(__DIR__ . '/../../../README.md');
 
-        $this->assertSame(1, substr_count($code, $condition));
-    }
-
-    /** @return array<string, array{string, string}> */
-    public static function conditions(): array
-    {
-        $if = 'if ($result->externalUserId === ';
-
-        return [
-            'README' => ['README.md', $if . '$currentUserId && $result->provesAge(REQUIRED_MIN_AGE) && $forThisWebsite) { echo'],
-            'README, Laravel' => ['README.md', $if . '(string) $request->user()->id && $result->provesAge(self::REQUIRED_MIN_AGE) && $forThisWebsite ) { $request->user()->update('],
-            'Laravel' => ['examples/laravel.php', $if . '(string) $user->id && $result->provesAge(self::REQUIRED_MIN_AGE) ) { $user->update('],
-            'Symfony' => ['examples/symfony.php', $if . '$this->getUser()->getUserIdentifier() && $result->provesAge(self::REQUIRED_MIN_AGE) ) { $request->getSession()->set('],
-            'WordPress' => ['examples/wordpress.php', $if . '(string) $userId && $result->provesAge(xident_required_min_age()) ) { update_user_meta('],
-            'basic' => ['examples/basic.php', 'if ($result->externalUserId !== $userId) { echo "<h2 style=\'color:red\'>This result belongs to someone else</h2>"; } elseif ($result->provesAge(REQUIRED_MIN_AGE, allowTest: ALLOW_TEST_RESULTS)) {'],
-        ];
+        $this->assertSame(1, substr_count($code, 'if ($result->externalUserId === $currentUserId && $result->provesAge(REQUIRED_MIN_AGE) && $forThisWebsite) {'));
     }
 
     /** The old session of a person who starts again still sends session.expired. */
@@ -300,7 +287,8 @@ final class StatusVocabularyTest extends TestCase
         $this->assertStringContainsString("\nuse Xident\\SDK\\Enums\\SessionStatus;\n", $code);
         preg_match_all('~^(?:if|\} elseif|\} else).*~m', $code, $branches);
         $this->assertSame([
-            'if ($result->externalUserId === $userId && $result->provesAge(18) && $forThisWebsite) {',
+            'if ($result->externalUserId !== $userId) {',
+            '} elseif ($result->provesAge(18) && $forThisWebsite) {',
             '} elseif ($result->status === SessionStatus::PendingTenantReview) {',
             '} elseif ($result->status === SessionStatus::AwaitingRetake) {',
             '} elseif ($result->isPending()) {',
