@@ -228,6 +228,15 @@ final class StatusVocabularyTest extends TestCase
         return ['webhook' => ['examples/webhook.php'], 'README' => ['README.md']];
     }
 
+    /** The coding agents of other people read this file and copy its sample. */
+    public function testTheAgentFileKnowsAReviewersPass(): void
+    {
+        $code = (string)file_get_contents(__DIR__ . '/../../../.claude/skills/xident-php-sdk.md');
+
+        $this->assertSame(1, preg_match('~match \(\$event\[.type.\]\) \{([^}]*)\}~', $code, $match));
+        $this->assertStringContainsString("'review.approved' => handleVerified(\$event['data']),", $match[1]);
+    }
+
     public function testReasonIsCarriedForNonSuccessTerminalStatus(): void
     {
         $result = SessionResult::fromArray([

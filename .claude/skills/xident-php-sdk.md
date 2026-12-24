@@ -72,6 +72,7 @@ $event = $xident->webhooks()->constructEvent(
 
 match ($event['type']) {
     'session.success', 'session.completed' => handleVerified($event['data']),
+    'review.approved' => handleVerified($event['data']), // a reviewer's pass: no session.success follows
     'session.failed' => handleFailed($event['data']),
     default => null,
 };
