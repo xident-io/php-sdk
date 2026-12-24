@@ -79,7 +79,9 @@ add_action('template_redirect', function (): void {
     }
 
     // The result must belong to the signed-in user. Without one, WordPress shows
-    // the login and comes back here.
+    // the login and comes back here. The cookie that it checks by itself goes only
+    // to /wp-admin; "logged_in" is the one for the pages of the site.
+    add_filter('auth_redirect_scheme', fn (): string => 'logged_in');
     auth_redirect();
     $userId = get_current_user_id();
     $token = filter_input(INPUT_GET, 'token', FILTER_SANITIZE_SPECIAL_CHARS);

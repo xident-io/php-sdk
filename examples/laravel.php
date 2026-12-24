@@ -61,7 +61,10 @@ class VerificationController extends Controller
      */
     public function callback(Request $request): RedirectResponse
     {
-        $token = $request->validate(['token' => 'required|string'])['token'];
+        $token = (string) $request->input('token');
+        if ($token === '') { // the person left before the check started
+            return redirect()->route('verification.failed');
+        }
         $user = $request->user();
 
         try {

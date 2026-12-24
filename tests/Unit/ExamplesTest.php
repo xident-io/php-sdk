@@ -92,12 +92,13 @@ final class ExamplesTest extends TestCase
             $this->assertStringContainsString(self::TRY_AGAIN, $did['page']);
             $this->assertStringNotContainsString('internal words', $did['page']);
         }
+        $this->assertStringContainsString("    http_response_code(503);\n    exit('" . self::TRY_AGAIN . "');\n", self::file('.claude/skills/xident-php-sdk.md'));
     }
 
     /** A person who left before the check started comes back without a token. */
     public function testWithoutATokenThePersonGetsAPage(): void
     {
-        foreach (['README' => 'verify.failed', 'laravel' => 'back', 'symfony' => 'verify_failed', 'wordpress' => '/verification-failed/'] as $example => $page) {
+        foreach (['README' => 'verify.failed', 'laravel' => 'verification.failed', 'symfony' => 'verify_failed', 'wordpress' => '/verification-failed/'] as $example => $page) {
             $did = self::example($example, self::answer('success', gate: 18), token: null);
             $this->assertSame([$page, false], [$did['answer'], $did['granted']], $example);
         }

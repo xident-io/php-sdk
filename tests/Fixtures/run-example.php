@@ -97,6 +97,8 @@ namespace {
         public static bool $granted = false;
         public static string|int|null $answer = null;
         public static string $page = '';
+        /** @var array<string, callable> what add_filter() of WordPress got */
+        public static array $filters = [];
     }
 
     /** What abort(), wp_die() and a refused access do: they end the request. */
@@ -131,7 +133,17 @@ namespace {
     function is_page(string $name): bool { return $name === 'xident-callback'; }
     function get_option(string $name, mixed $or): mixed { return $name === 'xident_secret_key' ? 'sk_test_x' : $or; }
     function get_current_user_id(): int { return (int)Run::$job['user']; }
-    function auth_redirect(): void { if (Run::$job['user'] === null) { throw new Stopped('login'); } }
+    function add_filter(string $name, callable $do): void { Run::$filters[$name] = $do; }
+    /**
+     * The cookie that WordPress checks here goes only to /wp-admin, so on any other
+     * page it takes a signed-in person for a stranger. The cookie "logged_in" goes
+     * to every page, and a filter chooses it.
+     */
+    function auth_redirect(): void
+    {
+        $cookie = (Run::$filters['auth_redirect_scheme'] ?? static fn (): string => '')();
+        if (Run::$job['user'] === null || $cookie !== 'logged_in') { throw new Stopped('login'); }
+    }
     function home_url(string $path): string { return $path; }
     function wp_redirect(string $to): void { Run::$answer = $to; }
     function wp_die(string $page, string $title = '', array $args = []): never { throw new Stopped($args['response'] ?? 500, $page); }
