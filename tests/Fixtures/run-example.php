@@ -9,6 +9,7 @@
  *
  * argv[1]: JSON {"example", "user": id or null, "token", "status", "body",
  *                "webhook": {"body", "signature"}, "secret": string or null}
+ *          A token that is null means that the address has none.
  * stdout:  JSON {"answer": a route, an address or an HTTP status, "granted", "page"}
  */
 
@@ -24,7 +25,7 @@ namespace Illuminate\Http {
     {
         public function user(): ?object { return test_user(); }
         public function input(string $key): ?string { return \test_query($key); }
-        public function validate(array $rules): array { return ['token' => (string)$this->input('token')]; }
+        public function validate(array $rules): array { return ['token' => $this->input('token') ?? throw new \Stopped('back')]; }
     }
     function test_user(): ?object
     {

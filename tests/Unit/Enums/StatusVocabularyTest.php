@@ -289,6 +289,7 @@ final class StatusVocabularyTest extends TestCase
         $this->assertStringContainsString("\nuse Xident\\SDK\\Enums\\SessionStatus;\n", $code);
         preg_match_all('~^(?:if|\} elseif|\} else).*~m', $code, $branches);
         $this->assertSame([
+            'if ($token === \'\') {',
             'if ($result->externalUserId !== $userId) {',
             '} elseif ($result->provesAge(18) && $forThisWebsite) {',
             '} elseif ($result->status === SessionStatus::PendingTenantReview) {',

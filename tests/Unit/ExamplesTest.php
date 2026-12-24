@@ -94,6 +94,16 @@ final class ExamplesTest extends TestCase
         }
     }
 
+    /** A person who left before the check started comes back without a token. */
+    public function testWithoutATokenThePersonGetsAPage(): void
+    {
+        foreach (['README' => 'verify.failed', 'laravel' => 'back', 'symfony' => 'verify_failed', 'wordpress' => '/verification-failed/'] as $example => $page) {
+            $did = self::example($example, self::answer('success', gate: 18), token: null);
+            $this->assertSame([$page, false], [$did['answer'], $did['granted']], $example);
+        }
+        $this->assertStringContainsString("if (\$token === '') {\n    exit('No check was started. Please start again.');\n}\n\ntry {", self::file('.claude/skills/xident-php-sdk.md'));
+    }
+
     /** A result names the website that started it. Only an old webhook names none. */
     public function testTheReadmeAsksForTheWebsite(): void
     {
@@ -203,9 +213,9 @@ final class ExamplesTest extends TestCase
      * @param array{body: string, signature: string}|null    $webhook
      * @return array{answer: int|string, granted: bool, page: string}
      */
-    private static function example(string $example, array $result, ?string $user = self::ME, ?array $webhook = null, ?string $secret = null): array
+    private static function example(string $example, array $result, ?string $user = self::ME, ?array $webhook = null, ?string $secret = null, ?string $token = 'xtk_a'): array
     {
-        $job = json_encode([...$result, 'example' => $example, 'user' => $user, 'token' => 'xtk_a', 'webhook' => $webhook, 'secret' => $secret], JSON_THROW_ON_ERROR);
+        $job = json_encode([...$result, 'example' => $example, 'user' => $user, 'token' => $token, 'webhook' => $webhook, 'secret' => $secret], JSON_THROW_ON_ERROR);
         exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(__DIR__ . '/../Fixtures/run-example.php') . ' ' . escapeshellarg($job) . ' 2>&1', $lines);
 
         return json_decode(implode("\n", $lines), true) ?? throw new \RuntimeException(implode("\n", $lines));

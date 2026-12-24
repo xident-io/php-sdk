@@ -48,7 +48,10 @@ use Xident\SDK\Enums\SessionStatus;
 use Xident\SDK\Exceptions\XidentException;
 
 // This page needs a signed-in user: without one, show the login first.
-$token = $_GET['token']; // or $request->input('token') in Laravel
+$token = $_GET['token'] ?? ''; // or $request->input('token', '') in Laravel
+if ($token === '') {
+    exit('No check was started. Please start again.');
+}
 
 try {
     $result = $xident->verification()->getResult($token);

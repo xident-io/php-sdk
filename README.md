@@ -319,9 +319,14 @@ class VerificationController extends Controller
 
     public function callback(Request $request)
     {
+        $token = (string) $request->input('token');
+        if ($token === '') { // the person left before the check started
+            return redirect()->route('verify.failed');
+        }
+
         $xident = new \Xident\SDK\Client(apiKey: config('services.xident.secret_key'));
         try {
-            $result = $xident->verification()->getResult((string) $request->input('token'));
+            $result = $xident->verification()->getResult($token);
         } catch (\Xident\SDK\Exceptions\XidentException $e) {
             // Nobody knows yet how it ended, so say neither "failed" nor "under review".
             report($e);
