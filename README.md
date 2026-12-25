@@ -182,7 +182,7 @@ Pass the **result** token (`xtk_`) from the callback — not the `xit_` init tok
 
 Properties: `$result->token` (the `xtk_` result token), `$result->status`, `$result->verified`, `$result->reason`, `$result->verificationType`, `$result->externalUserId`, `$result->websitePublicKey` (the public key of the website that started the session, or null when absent), `$result->checks`, `$result->createdAt`, `$result->completedAt`, `$result->expiresAt`.
 
-`$result->verificationType` says how the result came about: `full` (a document was checked), `age_check` (only the age check in the browser), `xident_id` (the person reused a Xident ID) or `eu_wallet`.
+`$result->verificationType` says how a **verified** result came about: `full` (a document was checked), `age_check` (only checks in the browser), `xident_id` (the person reused a Xident ID) or `eu_wallet`. Read it only when `$result->verified` is true: a session that ended before its first check says `xident_id` too.
 
 `$result->status` is a `SessionStatus` with one of these values:
 
