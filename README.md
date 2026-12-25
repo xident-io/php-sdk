@@ -7,11 +7,11 @@ Server-side PHP SDK for [Xident](https://xident.io) age and identity verificatio
 > `$ageResult`, `$livenessResult`, `$ocrResult`, `$faceMatchResult`,
 > `$ocrTaskId`, `$countryCode`, `$regime`, `$requiredMethods`,
 > `$remainingAttempts` — none of these were ever part of the actual `/result`
-> response. Added: `$verified`, `$reason`, `$verificationMode`,
-> `$externalUserId`, and `$checks` (per-step `liveness`/`age`/`document`/`face_match`
-> detail — see below). `ageBracket()` and `method()` keep their signatures but
-> now read from `$checks` and `$verificationMode` respectively. See
-> `CHANGELOG.md` for the full list.
+> response. Added: `$verified`, `$reason`, `$verificationType` (called
+> `$verificationMode` before 3.0.0), `$externalUserId`, and `$checks` (per-step
+> `liveness`/`age`/`document`/`face_match` detail — see below). `ageBracket()`
+> and `method()` keep their signatures but now read from `$checks` and
+> `$verificationType` respectively. See `CHANGELOG.md` for the full list.
 
 ## Requirements
 
@@ -181,6 +181,8 @@ development may do; production code never does.
 Pass the **result** token (`xtk_`) from the callback — not the `xit_` init token.
 
 Properties: `$result->token` (the `xtk_` result token), `$result->status`, `$result->verified`, `$result->reason`, `$result->verificationType`, `$result->externalUserId`, `$result->websitePublicKey` (the public key of the website that started the session, or null when absent), `$result->checks`, `$result->createdAt`, `$result->completedAt`, `$result->expiresAt`.
+
+`$result->verificationType` says how a **verified** result came about: `full` (a document was checked), `age_check` (only checks in the browser), `xident_id` (the person reused a Xident ID) or `eu_wallet`. Read it only when `$result->verified` is true: a session that ended before its first check says `xident_id` too.
 
 `$result->status` is a `SessionStatus` with one of these values:
 
@@ -370,7 +372,7 @@ See `examples/` for Symfony, WordPress, and webhook examples.
 ## Testing
 
 ```bash
-composer test              # 266 tests, 1038 assertions
+composer test              # 366 tests, 1928 assertions
 composer test:coverage     # With HTML coverage report
 ```
 
