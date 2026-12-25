@@ -28,7 +28,7 @@ try {
     $event = $xident->webhooks()->constructEvent(
         payload:   $payload,
         signature: $signature,
-        secret:    getenv('XIDENT_WEBHOOK_SECRET') ?: 'whsec_xxx',
+        secret:    getenv('XIDENT_WEBHOOK_SECRET') ?: '', // required: without it every webhook gets a 400
         tolerance: 300, // Reject events older than 5 minutes
     );
 
@@ -38,6 +38,9 @@ try {
         // registered before then still receives it.
         case 'session.success':
         case 'session.completed':
+        // A reviewer's decision sends only review.approved or review.rejected,
+        // never also session.success or session.failed.
+        case 'review.approved':
             // `data` is the same result GET /verify/v1/result/{token} returns.
             $result = SessionResult::fromArray($event['data'] ?? []);
             // externalUserId is the user_id your server sent to init: look the
@@ -53,8 +56,18 @@ try {
             error_log("Verification {$token} failed");
             break;
 
+        case 'review.rejected':
+            $user = $event['data']['external_user_id'] ?? '';
+            if (($event['data']['status'] ?? '') === 'awaiting_retake') {
+                // Not a refusal: let the person start a new verification.
+                error_log("New photos needed from user {$user}");
+            } else {
+                error_log("A reviewer refused user {$user}");
+            }
+            break;
+
         case 'session.expired':
-            // Session timed out before user completed verification
+            // Nobody decided a review in time, or the new photos did not come
             break;
 
         default:

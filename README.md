@@ -27,6 +27,9 @@ composer require xident-io/php-sdk
 
 Without Composer: `require_once '/path/to/xident-php/autoload.php';`
 
+This README needs version 3.5.0 or later of this package: the cases
+`PendingTenantReview`, `AwaitingRetake`, `Expired` and `Retaken` are new there.
+
 ## Quick Start
 
 ```php
@@ -103,7 +106,10 @@ session passed; it never lets one through. Never pass 0.
 4. Widget redirects the browser back to your `callback_url` with query params:
    `status` (`success`, `failed`, or `canceled`), `token`
    (the **result** token, `xtk_` prefixed — a different token from the `xit_`
-   init token), and `user_id` (if you supplied one).
+   init token), and `user_id` (if you supplied one). When the visitor left
+   while a person still checks the document, `status` is `canceled` and there is
+   also `xident_review=pending`. Ignore a parameter that you do not know: a
+   later release can add one.
 5. Your backend calls `GET /verify/v1/result/{token}` with the `xtk_` result
    token to get the result
 6. You make the authorization decision based on the verified result
@@ -176,6 +182,32 @@ Pass the **result** token (`xtk_`) from the callback — not the `xit_` init tok
 
 Properties: `$result->token` (the `xtk_` result token), `$result->status`, `$result->verified`, `$result->reason`, `$result->verificationType`, `$result->externalUserId`, `$result->websitePublicKey` (the public key of the website that started the session, or null when absent), `$result->checks`, `$result->createdAt`, `$result->completedAt`, `$result->expiresAt`.
 
+`$result->status` is a `SessionStatus` with one of these values:
+
+| Case | Value | `isPending()` | `isTerminal()` |
+|------|-------|---------------|----------------|
+| `Pending`, `InProgress` | `pending`, `in_progress` | true | false |
+| `PendingTenantReview` | `pending_tenant_review`: a person checks the document | true | false |
+| `AwaitingRetake` | `awaiting_retake`: the reviewer asked for new photos. Not a refusal: if the person has left the page, start a new verification | true | false |
+| `Success`, `Failed`, `Canceled` | `success`, `failed`, `canceled` | false | true |
+| `Claimed` | `claimed`: the API never sends it, it reports `success` | false | true |
+| `Expired` | `expired`: the time ran out | false | true |
+| `Retaken` | `retaken`: the person tried again, and a new session replaced this one. Not a refusal: the new token comes with the next callback or webhook, matched by `external_user_id` | false | true |
+
+From 3.5.0 there is a case for each of `pending_tenant_review`,
+`awaiting_retake`, `expired` and `retaken`. Up to 3.4.0 this SDK turned each of
+these four words into `Pending`.
+
+`isTerminal()` says that this session has ended. A `failed` one can still
+change, for example to `retaken` when the person tries again on the page.
+
+A value that this SDK does not know reads as `Pending`. So give a `match` on
+`SessionStatus` a `default`: a later release can add a case. (The Go package
+differs: it passes such a word on, and there both helpers are false.)
+
+Give a review, and a reviewer's wish for new photos, a page of its own in your
+callback. The [Laravel example](#laravel-example) shows both.
+
 `$result->checks` is a `ResultChecks` object with one entry per verification
 step — always present, `performed: false` when a step didn't run for this
 session:
@@ -198,10 +230,46 @@ Verify HMAC-SHA256 webhook signature and parse event.
 $event = $xident->webhooks()->constructEvent(
     payload:   file_get_contents('php://input'),
     signature: $_SERVER['HTTP_X_XIDENT_SIGNATURE'],
-    secret:    'whsec_xxx',
+    secret:    $_ENV['XIDENT_WEBHOOK_SECRET'],
 );
 // $event['type'], $event['data']
+
+switch ($event['type']) {
+    case 'session.success':
+    case 'review.approved': // a reviewer's pass: no session.success follows
+        // The data is the same result getResult() returns: do the same checks.
+        $result = \Xident\SDK\Responses\SessionResult::fromArray($event['data']);
+        $forThisWebsite = $result->websitePublicKey === null
+            || $result->websitePublicKey === OUR_PUBLIC_KEY;
+        if ($result->externalUserId !== null && $result->provesAge(REQUIRED_MIN_AGE) && $forThisWebsite) {
+            // mark the user $result->externalUserId as age-verified
+        }
+        break;
+    case 'review.rejected':
+        if ($event['data']['status'] === 'awaiting_retake') {
+            // New photos needed, not a refusal: let the person verify again
+        } else {
+            // Refused by the reviewer: handle it like session.failed
+        }
+        break;
+}
 ```
+
+**A reviewer's decision sends `review.approved` or `review.rejected`, and never
+also `session.success` or `session.failed`.** Subscribe to both, or a person
+whom a reviewer passed never gets in.
+
+- `review.approved`: the data is the same result as for `session.success`. Do
+  the same checks on it.
+- `review.rejected` comes for a refusal and for new photos. Read
+  `$event['data']['status']`: `failed` is a refusal, `awaiting_retake` is not. If
+  the person has left the page, start a new verification.
+- Find the person with `external_user_id`, or the session with `token`.
+- `session.expired` comes when nobody decides in time, and also when the new
+  photos never came.
+- A person can have more than one session. A yes for any of them counts, also for
+  an older one. An expired or canceled session never takes access away, and a
+  fail does so only when it is about the newest session and came after the yes.
 
 ## Error Handling
 
@@ -232,6 +300,7 @@ Automatic retry with exponential backoff (1s, 2s, 4s) on 5xx and network errors 
 ## Laravel Example
 
 ```php
+// Both routes sit behind the `auth` middleware, so there is always a user.
 class VerificationController extends Controller
 {
     private const REQUIRED_MIN_AGE = 18; // decided on the server, never from the request
@@ -250,16 +319,38 @@ class VerificationController extends Controller
 
     public function callback(Request $request)
     {
+        $token = (string) $request->input('token');
+        if ($token === '') { // the person left before the check started
+            return redirect()->route('verify.failed');
+        }
+
         $xident = new \Xident\SDK\Client(apiKey: config('services.xident.secret_key'));
-        $result = $xident->verification()->getResult($request->input('token'));
+        try {
+            $result = $xident->verification()->getResult($token);
+        } catch (\Xident\SDK\Exceptions\XidentException $e) {
+            // Nobody knows yet how it ended, so say neither "failed" nor "under review".
+            report($e);
+            // Not abort(503, '...'): the 503 page of Laravel does not show the sentence.
+            abort(response('We cannot read your result right now. Please open this page again in a few minutes.', 503));
+        }
+        // Ask whose result it is before anything else. A review is not for a stranger either.
+        abort_if($result->externalUserId !== (string) $request->user()->id, 403, 'This result belongs to somebody else.');
+
         $forThisWebsite = $result->websitePublicKey === null
             || $result->websitePublicKey === self::OUR_PUBLIC_KEY;
-        if ($result->externalUserId === (string) $request->user()->id
-            && $result->provesAge(self::REQUIRED_MIN_AGE)
-            && $forThisWebsite
-        ) {
+        if ($result->provesAge(self::REQUIRED_MIN_AGE) && $forThisWebsite) {
             $request->user()->update(['age_verified' => true]);
             return redirect()->route('dashboard');
+        }
+        // A person still checks the document. Do not start a new verification:
+        // the decision comes as the webhook review.approved or review.rejected.
+        if ($result->status === \Xident\SDK\Enums\SessionStatus::PendingTenantReview) {
+            return redirect()->route('verify.under-review');
+        }
+        // The reviewer asked for new photos. That is not a refusal: let the
+        // person start a new verification.
+        if ($result->status === \Xident\SDK\Enums\SessionStatus::AwaitingRetake) {
+            return redirect()->route('verify.again');
         }
         return redirect()->route('verify.failed');
     }

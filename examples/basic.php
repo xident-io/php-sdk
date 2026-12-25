@@ -2,6 +2,8 @@
 /**
  * Xident PHP SDK — Basic Integration Example
  *
+ * This example needs version 3.5.0 or later of this package.
+ *
  * This shows the full verification flow:
  * 1. Create init token using your SECRET key (server-side only)
  * 2. Redirect user to verification widget
@@ -20,6 +22,7 @@ require_once __DIR__ . '/../vendor/autoload.php';
 // Or without Composer: require_once __DIR__ . '/../autoload.php';
 
 use Xident\SDK\Client;
+use Xident\SDK\Enums\SessionStatus;
 use Xident\SDK\Exceptions\XidentException;
 
 /**
@@ -86,7 +89,8 @@ if ($callbackToken) {
         // 2. It proves the age this site requires. An 18+ result does not
         //    open a 21+ page, and an ID-only result proves no age.
         if ($result->externalUserId !== $userId) {
-            echo "<h2 style='color:red'>This result belongs to someone else</h2>";
+            http_response_code(403);
+            echo "<h2 style='color:red'>This result belongs to somebody else</h2>";
         } elseif ($result->provesAge(REQUIRED_MIN_AGE, allowTest: ALLOW_TEST_RESULTS)) {
             $bracket = $result->ageBracket();
             $method  = $result->method();
@@ -99,11 +103,22 @@ if ($callbackToken) {
             echo "<h2 style='color:red'>Verified, but not for the age this site requires</h2>";
         } elseif ($result->isFailed()) {
             echo "<h2 style='color:red'>Verification failed</h2>";
+        } elseif ($result->status === SessionStatus::PendingTenantReview) {
+            // The decision comes as the webhook review.approved or review.rejected.
+            echo "<h2 style='color:orange'>A person still checks your document</h2>";
+        } elseif ($result->status === SessionStatus::AwaitingRetake) {
+            // The reviewer asked for new photos. That is not a refusal.
+            echo "<h2 style='color:orange'>New photos are needed, please start again</h2>";
         } elseif ($result->isPending()) {
             echo "<h2 style='color:orange'>Still in progress...</h2>";
+        } else { // canceled, expired or retaken
+            echo "<h2 style='color:orange'>This check is over, please start again</h2>";
         }
     } catch (XidentException $e) {
-        echo "<p style='color:red'>Error: " . htmlspecialchars($e->getMessage()) . "</p>";
+        // Nobody knows yet how it ended, so say neither "failed" nor "under review".
+        error_log('Xident result: ' . $e->getMessage());
+        http_response_code(503);
+        echo "<p>We cannot read your result right now. Please open this page again in a few minutes.</p>";
     }
     exit;
 }

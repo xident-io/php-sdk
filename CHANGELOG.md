@@ -16,6 +16,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   webhook delivery first queued before that, and on that delivery's retries
   and resends; null never means another website. When it is not null, check
   that it equals your own public key.
+- `SessionStatus::PendingTenantReview`, `AwaitingRetake`, `Expired` and
+  `Retaken`. The API already sent these four words; up to 3.4.0 this SDK
+  turned each of them into `Pending`.
+
+### Changed
+- **A `match` on `SessionStatus` without a `default` now meets four new cases**
+  and throws `UnhandledMatchError` for them. Add a `default`, or the cases.
+- For `expired` and `retaken`, `isPending()` is now false and `isTerminal()` is
+  true: such a session is over. Code that waits while `isPending()` is true
+  waited for ever before. For `pending_tenant_review` and `awaiting_retake`,
+  `isPending()` stays true.
+- `$result->status === SessionStatus::Pending` no longer matches these four. Use
+  `isPending()`.
+- README and examples: a webhook handler also needs `review.approved` and
+  `review.rejected`. A reviewer's decision sends one of them, and never also
+  `session.success` or `session.failed`.
+- README and examples: the callback asks first whose result it is, before it
+  says anything about it. When the result cannot be read, it answers 503 and
+  asks the person to open the page again: nobody knows yet how the check ended.
+  The webhook example needs its secret.
 
 ## [3.4.0]
 
