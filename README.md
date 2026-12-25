@@ -370,7 +370,7 @@ See `examples/` for Symfony, WordPress, and webhook examples.
 ## Testing
 
 ```bash
-composer test              # 266 tests, 1038 assertions
+composer test              # 366 tests, 1928 assertions
 composer test:coverage     # With HTML coverage report
 ```
 
