@@ -7,11 +7,11 @@ Server-side PHP SDK for [Xident](https://xident.io) age and identity verificatio
 > `$ageResult`, `$livenessResult`, `$ocrResult`, `$faceMatchResult`,
 > `$ocrTaskId`, `$countryCode`, `$regime`, `$requiredMethods`,
 > `$remainingAttempts` — none of these were ever part of the actual `/result`
-> response. Added: `$verified`, `$reason`, `$verificationMode`,
-> `$externalUserId`, and `$checks` (per-step `liveness`/`age`/`document`/`face_match`
-> detail — see below). `ageBracket()` and `method()` keep their signatures but
-> now read from `$checks` and `$verificationMode` respectively. See
-> `CHANGELOG.md` for the full list.
+> response. Added: `$verified`, `$reason`, `$verificationType` (called
+> `$verificationMode` before 3.0.0), `$externalUserId`, and `$checks` (per-step
+> `liveness`/`age`/`document`/`face_match` detail — see below). `ageBracket()`
+> and `method()` keep their signatures but now read from `$checks` and
+> `$verificationType` respectively. See `CHANGELOG.md` for the full list.
 
 ## Requirements
 
